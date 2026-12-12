@@ -1,12 +1,15 @@
 # Dirt Town Mod Loader
 
-One small file that loads Dirt Town mods. Maps, new machines and trailers in the store, the F10 spawner, and code
-mods. No launcher, no installer, no mod manager needed and it doesnt change any of the games files. Delete one file
+One small file that loads Dirt Town mods. Maps, file mods, the F10 spawner, code mods and Luau libraries, and it
+puts vehicle mods made in the games own format into the games mods folder for you. No launcher, no installer, no mod manager needed and it doesnt change any of the games files. Delete one file
 and the game is back to normal.
 
-Version 2.2.0, for Dirt Town 0.2.0 6567e33bb70c, the staging build with the games own mods. My mods are staging
-only for now: in Steam right click Dirt Town > Properties > Game Versions & Betas and pick staging. It still knows the
-older d688fe6ae923 and 9b728dc85f75 too. [Game versions](docs/GAME_VERSIONS.md) has the details.
+Version 3.0.0, for Dirt Town 0.2.0 5c25db8fe242 (public and staging) and 4b79ec0bbdee (staging2). It still knows
+the older 48a77946f76f, 6567e33bb70c and d688fe6ae923 too. [Game versions](docs/GAME_VERSIONS.md) has the details.
+
+New in 3.0: the loader doesnt add machines anymore. The games own mods do machines now, so a vehicle goes in the
+mods `official` folder in the games own format ([docs/OFFICIAL_MODS.md](docs/OFFICIAL_MODS.md)). Old mods with
+`[[catalog]]` rows still load, the log says which rows are not used.
 
 [Download](https://github.com/veilednet/DirtTownModLoader/releases/latest) - [Nexus page](https://www.nexusmods.com/dirttown/mods/87) -
 [FAQ](docs/FAQ.md) - [Making mods](docs/MAKING_MODS.md) - [Code mods](docs/CODE_MODS.md)
@@ -28,13 +31,12 @@ it, old versions wont work right so uninstall and reinstall everything from scra
 
 - Loads mods from the `mods` folder, zips as they are or unzipped folders. Put `_` in front of a name to turn one off
 - F10 spawner in a site with every machine, attachment and trailer, modded ones first. Bring to me (on foot or from
-  the seat of a machine), At the station, another one of the same, Send back, Remove. On staging it lists the forward
+  the seat of a machine), At the station, another one of the same, Send back, Remove. It lists the forward
   stations own catalog, the games machines and the mods items, and orders are free. Remove gets rid of one you
   spawned (machines the site started with stay, the game always keeps those, but theyre not yours anymore)
-- Puts vehicle mods made in the games own format into the games mods folder for you and keeps them up to date (on
-  staging they are bought at the forward station)
-- On 9b728dc85f75: modded machines in the store at their own price, and no machine limit (you can turn that off)
-- Y in any hook truck locks and unlocks the tailgate of the dump body, the game has it but never gave it a key
+- Puts vehicle mods made in the games own format into the games mods folder for you and keeps them up to date (they
+  are at the forward station)
+- Luau libraries for the games own mod scripts (world, terrain, markers, jobs, money), see [docs/LUAU.md](docs/LUAU.md)
 - Settings for each mod in `mod_configs\<mod>.ini`, edit in Notepad and the game picks it up in a second
 - Maps from mods show up in your sites list and leave it again when you delete the mod
 - Tells you when something is wrong (a game build it is not made for, broken zip, a mod made for another loader) and writes a log,
@@ -48,9 +50,7 @@ it, old versions wont work right so uninstall and reinstall everything from scra
 1. Right click Dirt Town > Manage > Browse local files
 2. Unzip the loader into that folder so `version.dll` is right next to `dirttown.exe`
 3. Drop the zips of the mods you want into the `mods` folder
-4. Start the game, a note at the top says Mod Loader 2.2.0 loaded. In a site press F10
-
-Staging branch for now.
+4. Start the game, a note at the top says Mod Loader 3.0.0 loaded. In a site press F10
 
 ```
 Dirt Town\
@@ -61,7 +61,7 @@ Dirt Town\
     HeavyHaul_2.0.zip         <- mods, as zips or folders
     modloader.log             <- written every start
   mod_configs\
-    mod_loader.ini            <- spawner key, tailgate key, machine limit
+    mod_loader.ini            <- spawner key, modder mode, hot reload
     heavy_haul.ini            <- one file per mod that has settings
 ```
 
@@ -94,10 +94,11 @@ in memory while the game runs and every spot it changes is checked first. The fu
 programs flag any `version.dll` next to a game just because of what it is.
 
 **Which branch do I need?**
-Staging for my mods right now (0.2.0 6567e33bb70c, Steam build 27236198). Public is still 0.1.0 9b728dc85f75 and
-the loader knows that one too (and the older staging build d688fe6ae923), it goes by the build, not the branch. When the game updates and the loader doesnt know the new build yet, maps and file mods still
-load and the loader tells you once that the machine stuff is off until a loader update. Machines in the games own
-mod format (the staging ones) are loaded by the game itself, so they keep working too. More in
+Any branch with a build the loader knows. Public and staging are 0.2.0 5c25db8fe242 (Steam build 27290801) and
+staging2 is 0.2.0 4b79ec0bbdee (Steam build 27314317), the loader knows both, it goes by the build, not the branch.
+When the game updates and the loader doesnt know the new build yet, maps and file mods still load and the loader
+tells you once that the spawner and code mod events are off until a loader update. Machines in the games own mod
+format are loaded by the game itself, so they keep working too. More in
 [docs/GAME_VERSIONS.md](docs/GAME_VERSIONS.md).
 
 **A mod doesnt show up**
@@ -105,10 +106,10 @@ Check `version.dll` is right next to `dirttown.exe`, the mod is directly in `mod
 name doesnt start with `_`. Then open `mods\modloader.log`, it says what it found and why anything was skipped.
 
 **Does it touch my saves?**
-No. If you remove a mod its machines load as the game machine they were built on, and come back when the mod is back.
+No. The loader never writes to your saves.
 
 **Multiplayer?**
-Not tested yet, its made and tested in single player. On staging the machines are the games own mods: the game checks
+Not tested yet, its made and tested in single player. The machines are the games own mods: the game checks
 everyone has the same ones, file for file (the MODS page shows each mods content code), and refuses a join when they
 differ. Nothing is downloaded for you, every player copies the same mods. Everything else the loader does (maps,
 file mods, code mods, the F10 spawner) is only on your own PC, so everyone should have the same loader and mods.
@@ -123,7 +124,7 @@ find the one, or rename `version.dll` to `_version.dll` to check the loader.
 
 **How do I update?**
 A mod: replace its zip. The loader: unzip the new one over the old one. When the game updates the loaders own
-machine features (spawner, catalog machines, code mod events) turn off with a message until theres a loader update.
+features in the game (spawner, code mod events) turn off with a message until theres a loader update.
 Machines in the games own format keep working.
 
 **Found a bug?**
@@ -135,18 +136,17 @@ youre using (the log has the game build and branch). More in [docs/FAQ.md](docs/
 The format is free to use for any mod. Most mods need no programming, just files and a short `mod.toml`.
 **Start at [docs/README.md](docs/README.md)**, it says which page you need.
 
-- [docs/QUICKSTART.md](docs/QUICKSTART.md) - your first mod in 15 minutes: a picture, then a truck in the store (public)
+- [docs/QUICKSTART.md](docs/QUICKSTART.md) - your first mod in 15 minutes: a picture, then a site edit
 - [docs/GAME_FILES.md](docs/GAME_FILES.md) - get the games own files out of `data.pack` and what each one does
-- [docs/MAKING_MODS.md](docs/MAKING_MODS.md) - step by step: overrides, a machine in the store, trailers, maps,
-  settings, packing
+- [docs/MAKING_MODS.md](docs/MAKING_MODS.md) - step by step: overrides, where machines go, maps, settings, packing
 - [docs/MODELS.md](docs/MODELS.md) - 3D models: the `.mesh` format, parts, Blender to game, walk files
 - [docs/MOD_FORMAT.md](docs/MOD_FORMAT.md) - every `mod.toml` field
 - [docs/CODE_MODS.md](docs/CODE_MODS.md) - the SDK for code mods: events, the API, settings, drawing with the games
   Dear ImGui
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) - every log line that means something is wrong, and the fix
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) - getting a mod made for another loader to load here
-- [docs/OFFICIAL_MODS.md](docs/OFFICIAL_MODS.md) - machines on staging: the games own mod format, its limits, and
-  moving a loader machine mod to it
+- [docs/OFFICIAL_MODS.md](docs/OFFICIAL_MODS.md) - machines: the games own mod format, its limits, and moving an
+  old loader machine mod to it
 - [docs/GAME_VERSIONS.md](docs/GAME_VERSIONS.md) - which game builds mods work on
 - [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) - what the loader does inside
 - [tools/](tools) - `dt_files.py` (game files), `dt_mesh.py` (models, OBJ in and out), `dt_walk.py` (walk files),
@@ -163,16 +163,13 @@ build.bat        -> build\version.dll
 
 `build.bat` finds Visual Studio by itself (`tools\vsenv.bat`).
 
-**`src/kit_dec2.h` is not in this repo.** The machine and store part is ported from the Dirt Town Spawn Menu kit and
-`kit_dec2.h` holds the code and address tables taken from that kit. Its not ours to publish, so the loader doesnt
-build from this repo alone. If you want to build it yourself open an issue. The released `version.dll` is on the
-[releases page](https://github.com/veilednet/DirtTownModLoader/releases/latest). Code mods dont need any of this,
-just the headers in [`sdk/`](sdk).
+The released `version.dll` is on the [releases page](https://github.com/veilednet/DirtTownModLoader/releases/latest).
+Code mods dont need to build the loader, just the headers in [`sdk/`](sdk).
 
 ## Credits
 
-- The machine variants, store rows, loose boxes and order path are ported from the Dirt Town Spawn Menu kit by
-  Strxggle (separate project, not affiliated)
+- The `mod.toml` format and the order path started from the Dirt Town Spawn Menu kit by Strxggle (separate project,
+  not affiliated)
 - **Dear ImGui** by Omar Cornut and contributors (MIT), in `third_party/imgui-1.92.9-docking`
 
 ## License

@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.0.0
+
+The game's own mods now do machines (engine, tracks or wheels, a steered road drive on two or more axles, rams, beds,
+hitch, winch, deck, passenger seats, sounds, Luau scripts), so the loader no longer adds machines of its own. It does
+what the game's mods do not: file and map mods, code mods and their events, the Luau libraries, the F10 spawner, the
+settings files, and copying a mod's `official\` folder into the game's mods folder.
+
+- Staging 0.2.0 4b79ec0bbdee (`staging2`, Steam build 27314317, 2026-12-11): the loader's hooks, the F10 spawner and
+  the ml API are ported from 5c25db8fe242. The site's fields moved +0x20 again. 5c25db8fe242, 48a77946f76f,
+  6567e33bb70c and d688fe6ae923 still work.
+- Fix: machine positions on 5c25db8fe242 and 4b79ec0bbdee. Each of those builds added a virtual function in front of
+  the machine's position, so it is vtable slot 23 and 24 there (22 before). 2.4.0 read the wrong one on both:
+  `loader.player_pos`, `world.machines`, `world.nearest`, the code mods' PlayerPos and Bring to me from a seat got a
+  wrong place, and on 4b79ec0bbdee it could crash the game. The slot is now per build and checked against the game.
+- Fix: on foot `loader.player_pos` and PlayerPos give where you stand, with the height.
+- `terrain.dig`, `terrain.fill` and `terrain.flatten` work on 4b79ec0bbdee: the ground grid's fields moved +0x18
+  there. The loader now reads where they are from the game's own code instead of a fixed place.
+- `tailgate lock` and `no machine limit` are gone from `mod_loader.ini`: nothing used them any more.
+- Removed: machines from `[[catalog]]` rows (store rows, prices, voices, `trailer`, `loose_box`, `dump_only`,
+  `lift_axle_up`, `anti_tip`, `water_tank`), `[[byte_patch]]`, `[[excavator_bucket]]`, the forward station board's
+  40-row fix and the water tank keys. They only ran on game 9b728dc85f75, which is gone. A mod that still has those
+  rows loads: its files, site edits, settings and code are used, and the log says which rows are not. Machines go in
+  the mod's `official\` folder in the game's own format (see OFFICIAL_MODS.md).
+- `ModLoaderMachineDisplay` stays exported and now always answers 0 (there are no catalog machines to name).
+- Removed: the multiplayer log check for hitched trailers; it read a place that moved in 48a77946f76f.
+- The loader is about 40% smaller.
+
 ## 2.4.0
 
 - Mods made for another game build load anyway, on trial: if one stops the game it is turned off by itself the next start (for that build, until the mod updates). A code mod that faults 3 times is turned off for that game start. `strict game versions = true` keeps the old way. See GAME_VERSIONS.md.

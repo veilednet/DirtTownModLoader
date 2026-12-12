@@ -20,6 +20,8 @@ void SetAvailable(int event, bool on);                    // its hook is in (Sub
 void LoaderWrote(const void* at, std::size_t len);
 // the loader's game changes are in (MLApi.engine)
 void EngineOn();
+void SetPosSlot(int slot);                               // a machine's position in its vtable (kit.cpp, per build)
+int PosSlot();
 // where this build keeps the site's machine list, the driven machine's number, the local player's number and the
 // first figure's number (Controlled, PlayerPos). The kit build's are the default; known = false on a build the
 // loader has no figures for (Controlled and PlayerPos then answer 0).

@@ -23,6 +23,7 @@
 extern "C" std::uint8_t g_modMouse = 0;
 
 namespace ml {
+int g_posSlot = 22;                                       // a machine's position in its vtable (SetPosSlot)
 namespace {
 LogFn Log = [](const char*, ...) {};
 std::uint8_t* g_game = nullptr;
@@ -202,9 +203,9 @@ std::uintptr_t WalkerImpl(std::uintptr_t s) { return MachineAt(s, (std::int64_t)
 std::uintptr_t ApiWalker(std::uintptr_t s) {
     __try { return WalkerImpl(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's position (vtable slot 22)
+bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's position (vtable slot PosSlot(): 22, 23 on 5c25, 24 on 4b79)
     alignas(32) double c[4] = {};
-    __try { (*(void* (***)(double*, std::uintptr_t))m)[22](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { (*(void* (***)(double*, std::uintptr_t))m)[g_posSlot](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) return false;
     c3[0] = c[0]; c3[1] = c[1]; c3[2] = c[2];
     return true;
@@ -212,12 +213,11 @@ bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's posi
 int ApiPlayerPos(std::uintptr_t s, double xyz[3]) {
     if (!s || !xyz) return 0;
     if (!g_site.known) return 0;
-    std::uintptr_t m = ApiControlled(s);
-    if (m && MachPos(m, xyz)) return 1;                     // seated: the machine; on foot: the figure
-    if (g_site.light) {                                     // a build with only the light hooks: the figure's own position
-        std::uintptr_t w = ApiWalker(s);
-        return w && MachPos(w, xyz) ? 1 : 0;
-    }
+    // on foot the controlled machine can be the figure itself: its vtable position is not where it stands (0, 0, 0 on
+    // 4b79), the game's own centre routine is
+    std::uintptr_t m = ApiControlled(s), w = ApiWalker(s);
+    if (m && m != w && MachPos(m, xyz)) return 1;
+    if (g_site.light) return kit::bring::FigureCentre(w, xyz) ? 1 : 0;
     double x = 0, z = 0; std::uintptr_t d = 0;
     if (!kit::bring::Where(s, x, z, d)) return 0;
     xyz[0] = x; xyz[1] = 0; xyz[2] = z;
@@ -416,6 +416,8 @@ void Init(std::uint8_t* game, LogFn log) {
     inspector::Init(game, Log);
 }
 void EngineOn() { g_api.engine = 1; }
+void SetPosSlot(int slot) { g_posSlot = slot; }
+int PosSlot() { return g_posSlot; }
 void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers) {
     g_site.known = known; g_site.light = known;
     g_site.machines = machines; g_site.seat = seat; g_site.player = player; g_site.walkers = walkers;

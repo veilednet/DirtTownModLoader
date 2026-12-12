@@ -8,11 +8,6 @@
 #include <vector>
 
 namespace kit::spawner {
-// ib = the game's image, rows = the live catalog (0x20 bytes a row), n rows, modOf[i] = the mod a row comes
-// from ("" for the game's), order = the kit menu's order(rcx = row, edx = flags, rbx = site).
-// False (and the kit's F6 menu stays) when the game's ImGui is not the one this was built against.
-bool Init(uint8_t* ib, const uint8_t* rows, uint32_t n, const std::vector<std::string>& modOf, const std::vector<std::string>& clsOf,
-          void* order, LogFn log);
 // the light hooks of a newer game (kit.cpp PatchLight): where that build keeps its ImGui
 struct LightImGui { uint32_t gimgui, alloc_fn, free_fn, alloc_user, set_next_size, create_ctx; };
 bool InitLight(uint8_t* ib, const LightImGui& a, LogFn log);

@@ -12,8 +12,6 @@
 #include "luau_bridge.h"
 #include "net.h"
 #include "kit_bring.h"
-#include "kit_excavator.h"
-#include "kit_water.h"
 #include "ml_api.h"
 #include "mod_config.h"
 #include "imgui.h"
@@ -28,8 +26,6 @@
 #include <vector>
 
 extern "C" std::uint8_t g_spawnerOpen = 0;
-extern "C" void* g_kitOrderEntry = nullptr;                                      // kit_thunks.asm
-extern "C" void KitCallOrder(std::uintptr_t site, const void* row, std::uint32_t flags);
 
 static_assert(sizeof(ImGuiIO) == 0xC28 && sizeof(ImGuiStyle) == 0x558 && sizeof(ImGuiContext) == 0x2D60, "Dear ImGui 1.92.9 docking");
 static_assert(offsetof(ImGuiContext, IO) == 0x30 && offsetof(ImGuiContext, CurrentWindow) == 0x1620 &&
@@ -49,7 +45,7 @@ uint8_t* g_ib;
 bool g_on = false;
 char g_keyName[16] = "F10";                               // mod_configs\mod_loader.ini "spawner menu"
 
-struct Row { const void* row; const char* name; const char* display; uint64_t type; std::string mod, cls; bool excavatorBucket = false; };
+struct Row { const void* row; const char* name; const char* display; uint64_t type; std::string mod, cls; };
 std::vector<Row> g_rows;
 
 bool Bytes(uint32_t at, const char* hex) {           // hex with ".." for a byte that may be anything
@@ -250,17 +246,6 @@ void Remove(std::uintptr_t site, const Row& r) {
 }
 
 void Order(std::uintptr_t site, const Row& r) {
-    if (r.excavatorBucket) {
-        char why[128] = "";
-        const bool ok = kit::bring::SpawnExcavatorBucket(site,r.name,why,sizeof why);
-        snprintf(g_note,sizeof g_note,"%s: %s",r.display,why);
-        g_noteAt = GetTickCount64();
-        if (!ok) {
-            snprintf(g_toast,sizeof g_toast,"%s",g_note);
-            g_toastAt = g_toastLong = g_noteAt;
-        }
-        return;
-    }
     uint32_t flags = g_deliver ? 0x10001 : 1;
     // the game's order runs here and now: a machine that comes is on the site when it returns. Nothing new: say why
     // (the game only logs it): the site's 16 buckets and beds; yours already out there (one of each of yours) is brought
@@ -329,8 +314,7 @@ void Order(std::uintptr_t site, const Row& r) {
     }
     if (own && !had) kit::bring::Own(site, r.name);
     const uint64_t before = kit::bring::Machines(site);
-    if (g_light) kit::bring::Order(site, r.name, flags);   // the station's order, as the kit's F6 menu sends it
-    else KitCallOrder(site, r.row, flags);
+    kit::bring::Order(site, r.name, flags);               // the station's order, as the kit's F6 menu sends it
     const uint64_t after = kit::bring::Machines(site);
     g_noteAt = GetTickCount64();
     if (!net::IsHost(site)) {                              // a guest: the game asks the host, whose game sends it
@@ -380,10 +364,6 @@ void LightRows(std::uintptr_t site) {
         x.cls = x.name;                                  // a row's name is its kind (a mod's item: its id)
         g_rows.push_back(x);
     }
-    for (const auto& bucket : kit::excavator::Buckets()) {
-        g_rows.push_back({&bucket,bucket.id.c_str(),bucket.display.c_str(),0x101,bucket.mod,"planing_bucket",true});
-        Log("spawner: excavator attachment %s (%s)",bucket.display.c_str(),bucket.id.c_str());
-    }
     Log("spawner: the station's catalog: %u rows (%u from mods), %zu on the sheet", n, n > stock ? n - stock : 0, g_rows.size());
 }
 
@@ -425,7 +405,7 @@ void SelfTestStart(std::uintptr_t site, const std::string& args) {
     g_st.attachments = args.find("attachments") != std::string::npos;
     for (size_t i = 0; i < g_rows.size(); i++) {
         const Row& r = g_rows[i];
-        if (r.cls.empty() || r.type == 0x1 || r.excavatorBucket) continue;  // loose items outside station ownership
+        if (r.cls.empty() || r.type == 0x1) continue;  // loose items outside station ownership
         if (r.type == 0x101 && !g_st.attachments) continue;
         g_st.todo.push_back(i);
     }
@@ -644,17 +624,14 @@ void Sheet(std::uintptr_t site) {
                 }
                 ImGui::SetCursorScreenPos(ImVec2(p.x + full - bw, p.y + std::floor((rh - bh) * 0.5f)));
                 // Remove is for mods' rows: the game's own come back from its owned file (classes you drove)
-                const bool off = !site || (r.excavatorBucket && g_deliver != 0) ||
+                const bool off = !site ||
                     (g_deliver == 3 && ((r.mod.empty() && !g_light) || r.cls.empty()));
                 if (off) ImGui::BeginDisabled();
                 if (Button(btn, ImVec2(bw, 0), false, kCaps * 0.88f, bh) && site) {
                     if (g_deliver == 2) SendBack(site, r); else if (g_deliver == 3) Remove(site, r); else Order(site, r);
                 }
                 if (off) ImGui::EndDisabled();
-                if (site && r.excavatorBucket && off && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    Font f(fLabel,kSmall);
-                    ImGui::SetTooltip("Use Bring to me for excavator bucket mods.");
-                } else if (site && g_deliver == 3 && off && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                if (site && g_deliver == 3 && off && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                     Font f(fLabel, kSmall);
                     ImGui::SetTooltip(r.mod.empty() ? "The game's own machines: use Send back" : "Loose boxes are not on the board: pick it up or leave it");
                 }
@@ -808,47 +785,6 @@ void Cards(const MLCard* c, int n) {
     ImGui::End();
 }
 
-// the tank of what you drive (the tanker trailer, the HT75 box): top left
-void WaterCard(const kit::water::GaugeInfo& g) {
-    const float k = g_k, w = std::floor(330 * k);
-    static float lastH = 0;
-    ImGui::SetNextWindowPos(ImVec2(std::floor(24 * k), std::floor(58 * k)), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(w, lastH > 0 ? lastH : 180 * k), ImGuiCond_Always);
-    if (ImGui::Begin("##dtwater", nullptr, kHudFlags)) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        Slip(dl, wp, ImVec2(wp.x + ws.x, wp.y + ws.y));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 4 * k);
-        ImGui::BeginGroup();
-        { char up[48]; Upper(g.title, up, sizeof up); Font f(fBlack, kSection); ImGui::TextUnformatted(up); }
-        {
-            ImVec2 p = ImGui::GetCursorScreenPos(); float full = ImGui::GetContentRegionAvail().x, t = float(int(2 * k + 0.5f));
-            dl->AddRectFilled(p, ImVec2(p.x + full, p.y + t), kInk);
-            ImGui::Dummy(ImVec2(full, t + 4 * k));
-        }
-        char v[32]; snprintf(v, sizeof v, "%.1f / %.0f m\xC2\xB3", g.vol, g.cap);
-        Gauge("Water", g.cap > 0 ? g.vol / g.cap : 0, v, IM_COL32(52, 98, 140, 255), 118);
-        ImGui::Dummy(ImVec2(0, 2 * k));
-        std::string kFill = cfg::Name(cfg::Key("water_tanks", "fill from water")), kPour = cfg::Name(cfg::Key("water_tanks", "spray it out"));
-        struct { const char* key; const char* what; bool on; } rows[2] = { { kFill.c_str(), "Fill from water", g.fill }, { kPour.c_str(), "Spray it out", g.pour } };
-        for (auto& r : rows) {
-            ImVec2 p = ImGui::GetCursorScreenPos(); float full = ImGui::GetContentRegionAvail().x, ch = std::floor(23 * k);
-            float cw = KeyChip(dl, p, ch, r.key);
-            { Font f(fLabel, kLabel * 0.95f); ImVec2 ts = ImGui::CalcTextSize(r.what); dl->AddText(ImVec2(p.x + cw + 9 * k, p.y + std::floor((ch - ts.y) * 0.5f)), kInk, r.what); }
-            {
-                const char* st = r.on ? "ON" : "OFF";
-                Font f(fBold, kCaps * 0.85f); ImVec2 ts = ImGui::CalcTextSize(st);
-                ImVec2 a(p.x + full - ts.x - 14 * k, p.y + std::floor(2 * k)), b(p.x + full, p.y + ch - std::floor(2 * k));
-                if (r.on) dl->AddRectFilled(a, b, kRed); else Frame(dl, a, b, Px(1.5f), Col(kInk, 0.6f));
-                dl->AddText(ImVec2(a.x + 7 * k, a.y + std::floor((b.y - a.y - ts.y) * 0.5f)), r.on ? kPaper : Col(kInk, 0.7f), st);
-            }
-            ImGui::Dummy(ImVec2(full, ch + 5 * k));
-        }
-        ImGui::EndGroup();
-        lastH = std::floor(ImGui::GetCursorPosY() + ImGui::GetStyle().WindowPadding.y - 2 * k);
-    }
-    ImGui::End();
-}
 
 bool OurWindow() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 
@@ -877,19 +813,11 @@ void FrameImpl(std::uintptr_t site) {
         }
     }
     SelfTestPoll(site);                                    // mods\spawner_test.txt: every row ordered and removed
-    // passing notes: the mods' (ModLoaderApi Toast) and the water tanks' come up on the same slip
+    // passing notes: the mods' (ModLoaderApi Toast) come up on the slip
     if (const char* t = ml::TakeToast()) { snprintf(g_toast, sizeof g_toast, "%s", t); g_toastAt = GetTickCount64(); }
-    {
-        static unsigned waterId = 0;
-        unsigned id = 0;
-        const char* t = kit::water::NoteText(&id);
-        if (id != waterId) { waterId = id; if (t) { snprintf(g_toast, sizeof g_toast, "%s", t); g_toastAt = GetTickCount64(); } }
-    }
     bool toast = g_toastAt && GetTickCount64() - g_toastAt < (g_toastAt == g_toastLong ? 6000u : 2500u);
     MLCard cards[4];
     int ncards = fg ? ml::Cards(cards, 4) : 0;
-    kit::water::GaugeInfo tank{};
-    bool water = kit::water::GaugeNow(tank);
     bool mods = ml::Wants(ML_FRAME);
     bool insp = inspector::Poll(fg);                       // F9, the inspector (inspector.cpp)
     static char shows[16][208];
@@ -899,7 +827,7 @@ void FrameImpl(std::uintptr_t site) {
     int nmarks = ctx0 ? luau::Markers(marks, 32, ctx0->IO.DisplaySize.x, ctx0->IO.DisplaySize.y) : 0;
     static luau::GaugeOut gauges[12];
     int ngauges = luau::Gauges(gauges, 12);               // scripts' loader.gauge bars
-    if (!g_spawnerOpen && !toast && !ncards && !water && !mods && !insp && !nshows && !nmarks && !ngauges) return;
+    if (!g_spawnerOpen && !toast && !ncards && !mods && !insp && !nshows && !nmarks && !ngauges) return;
     ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
     if (!ctx || !ctx->WithinFrameScope) return;
     ImGui::SetCurrentContext(ctx);
@@ -930,7 +858,6 @@ void FrameImpl(std::uintptr_t site) {
     ImGuiStyle saved = ImGui::GetStyle();
     Style(ImGui::GetStyle(), g_k);
     if (mods) ml::Frame(site);                             // code mods draw here (their own windows, in this style)
-    if (water) WaterCard(tank);
     if (ncards) Cards(cards, ncards);
     if (g_spawnerOpen) Sheet(site);
     if (toast) Toast();
@@ -978,34 +905,6 @@ void FrameImpl(std::uintptr_t site) {
 }
 }  // namespace
 
-bool Init(uint8_t* ib, const uint8_t* rows, uint32_t n, const std::vector<std::string>& modOf, const std::vector<std::string>& clsOf,
-          void* order, LogFn log) {
-    Log = log; g_ib = ib;
-    // the game's ImGui: GImGui, NextWindowData at 0x2058 (SetNextWindowSize), a 0x2D60-byte context and the
-    // allocator slots (CreateContext)
-    bool ok = Bytes(kSetNextSize, "488b05........488b09838858200000024889887c200000") && Rip(kSetNextSize, kSetNextSize + 3, kSetNextSize + 7) == kGImGui &&
-              Bytes(kCreateCtx, "488b15........4889cbb9602d0000ff15........") && Rip(kCreateCtx, kCreateCtx + 3, kCreateCtx + 7) == kAllocUser &&
-              Rip(kCreateCtx, kCreateCtx + 17, kCreateCtx + 21) == kAllocFn;
-    if (!ok || !order) { Log("spawner: off (the game's ImGui is not what it was built against): the kit's F6 menu stays"); return false; }
-    ImGui::SetAllocatorFunctions(*(ImGuiMemAllocFunc*)(ib + kAllocFn), *(ImGuiMemFreeFunc*)(ib + kFreeFn), *(void**)(ib + kAllocUser));
-    g_kitOrderEntry = order;
-    for (uint32_t i = 0; i < n; i++) {
-        const uint8_t* r = rows + i * 0x20;
-        Row x{ r, *(const char* const*)r, *(const char* const*)(r + 8), *(const uint64_t*)(r + 0x18), i < modOf.size() ? modOf[i] : "", "" };
-        if (!x.name || !x.display) continue;
-        x.cls = i < clsOf.size() && !clsOf[i].empty() ? clsOf[i] : std::string(x.name);   // a stock row: its name is its kind
-        if (x.cls == "-") x.cls.clear();                                                    // a loose box: past the limit anyway
-        if (x.type != 0x100 && x.type != 0x101 && x.type != 0x102 && x.type != 0x1) continue;
-        g_rows.push_back(x);
-    }
-    // the key: mod_configs\mod_loader.ini "spawner menu = F10", read again every frame so an edit counts at once
-    // (a mods\modloader.ini [spawner] key of loader 1.8.2 and older became that file's first value)
-    snprintf(g_keyName, sizeof g_keyName, "%s", cfg::Name(cfg::Key("mod_loader", "spawner menu")).c_str());
-    g_on = true;
-    Log("spawner: on %s, %zu rows (%u from mods); it takes the kit's F6 menu's place", g_keyName, g_rows.size(),
-        (unsigned)std::count_if(modOf.begin(), modOf.end(), [](const std::string& s) { return !s.empty(); }));
-    return true;
-}
 // the light hooks (kit.cpp PatchLight): the game's ImGui for the code mods' windows, the slips and the cards; the
 // sheet when kit::bring has this build (LightSheet)
 bool InitLight(uint8_t* ib, const LightImGui& a, LogFn log) {

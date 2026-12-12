@@ -1,21 +1,13 @@
-// Where the F6 menu's machines and loose boxes go (see kit_bring.cpp). kit.cpp puts the jumps into the game.
+// The F10 spawner's deliveries through the game's own order, send-back and owned list (see kit_bring.cpp).
 #pragma once
 #include <cstddef>
 #include <cstdint>
 
-// called by KitOrderThunk (kit_thunks.asm) with the main loop's site
+// the flags an order goes with (seated or on foot), as the kit's F6 menu sent it
 extern "C" std::uint32_t KitBeforeOrder(std::uintptr_t site, const char* row, std::uint32_t flags);  // -> flags to order with
-extern "C" void KitSpawnLooseBox(std::uintptr_t site, const char* row);
-extern "C" void KitSpawnTrailer(std::uintptr_t site, const char* row, const char* cls);
-// called in place of the game's 0xCC9E10 (site, machine) -> the machine's row string, at the call sites that ask
-// "which row is this machine" for ownership, send-back and the board: a mod variant's machine answers its mod row
-// (dozer_large), where the game answers its class (dozer)
-extern "C" const void* KitRowOf(std::uintptr_t site, std::uint64_t i);
 
 namespace kit::bring {
 using LogFn = void (*)(const char*, ...);
-// checks the game's routines this uses; false = the F6 menu keeps the kit's own behaviour
-bool Init(std::uint8_t* ib, std::uint8_t* flag, LogFn log);
 // a game build with its own mods (kit.cpp PatchLight; id = its build id): the same, from that build's table, plus the
 // station's order and catalog for the spawner. false = not this build or its routines are not what was expected
 bool InitLight(std::uint8_t* ib, const char* id, LogFn log);
@@ -28,6 +20,7 @@ std::uint32_t Catalog(const std::uint8_t** rows, std::uint32_t* stock);
 void Tick(std::uintptr_t site);
 // where you are: the driven machine's position (driven = that machine) or the figure's on foot (driven = 0)
 bool Where(std::uintptr_t site, double& x, double& z, std::uintptr_t& driven);
+bool FigureCentre(std::uintptr_t figure, double xyz[3]);   // a person on foot: the game's own routine for its centre
 // how many machines the site has (UINT64_MAX when this cannot tell): the spawner counts before and after an order
 std::uint64_t Machines(std::uintptr_t site);
 // the names of the site's machines, "\n" after each (the spawner's self-test); false when this cannot tell
@@ -47,7 +40,6 @@ int Another(std::uintptr_t site, const char* row, const char* cls, char* made, s
 // "Bring to me" while you sit in a machine (the game refuses its order then): yours out on the site put down beside
 // your machine, else a new one spawned there and made yours. 1 done (out says what), 0 on foot, -1 out says why
 int Seated(std::uintptr_t site, const char* row, const char* cls, int kind, char* made, std::size_t mn, char* out, std::size_t n);
-bool SpawnExcavatorBucket(std::uintptr_t site, const char* id, char* out, std::size_t n);
 // the game's own send-back (as the forward station board's) of your machine of this row: true when sent (or asked of
 // the host); out says what happened in a few words
 bool SendBack(std::uintptr_t site, const char* row, char* out, std::size_t n);
@@ -61,7 +53,4 @@ bool ClaimRow(std::uintptr_t site, const char* row); // one of this row on the s
 // yours of this row on the site sent back, then the row no longer yours (off the board); out says what happened
 bool Remove(std::uintptr_t site, const char* row, char* out, std::size_t n);
 int MoveTo(std::uintptr_t site, const char* name, float x, float z, float yawDeg);   // world.move (luau)
-// the mods' machine rows KitRowOf answers for (call once, before the calls go in); false = the game's row
-// function is not what was expected (then leave the calls alone)
-bool SetModRows(std::uint8_t* ib, const char* const* rows, std::size_t n);
 }

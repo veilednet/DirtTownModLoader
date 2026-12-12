@@ -2,13 +2,14 @@
 
 Since build **0.1.0 d688fe6ae923** (staging, 2026-12-07) Dirt Town loads mods itself: machines, trailers and
 attachments, from `%APPDATA%\Dirt Town\<your Steam account number>\mods\<folder>\mod.toml` (`format = 1`).
-This page compares that format with the loader's, lists the game's limits, and says how to move a loader machine
-mod over. The game's log (`%APPDATA%\Dirt Town\<account>\log\run.*.log`, lines starting `mod:`) says what it
+Since loader 3.0 this is the only way a mod adds a machine. This page compares that format with the old loader rows,
+lists the game's limits, and says how to move an old loader machine mod over. The game's log (`%APPDATA%\Dirt Town\<account>\log\run.*.log`, lines starting `mod:`) says what it
 refuses and why, and `tools/dt_check.py` checks a mod before the game starts.
 
 - [What goes where now](#what-goes-where-now)
 - [How close the two formats are](#how-close-the-two-formats-are)
 - [One zip for both](#one-zip-for-both)
+- [What changed on staging2 2026-12-11: road drive, winch, deck and seats](#what-changed-on-staging2-2026-12-11-road-drive-winch-deck-and-seats)
 - [What changed in 0.2.0](#what-changed-in-020)
 - [The game's limits](#the-games-limits)
 - [The chase camera: `[camera]`](#the-chase-camera-camera)
@@ -18,18 +19,19 @@ refuses and why, and `tools/dt_check.py` checks a mod before the game starts.
 
 ## What goes where now
 
-| you make | on 9b728dc85f75 (public) | on d688fe6ae923 and later |
-|---|---|---|
-| a machine, trailer or attachment | the loader: `[[catalog]]` in `mod.toml` | the game's own format (`official` folder) |
-| a map, data tweaks, textures, file overrides | the loader | the loader |
-| a code mod (a DLL: menus, cameras, effects) | the loader | the loader |
+| you make | where it goes |
+|---|---|
+| a machine, or a trailer with a seat | the game's own format (`official` folder) |
+| a map, data tweaks, textures, file overrides | the loader |
+| a code mod (a DLL: menus, cameras, effects) | the loader |
 
-The loader (2.1.0 and later) does both: on a game with its own mods it copies each mod's `official\<folder>\` into the game's
-mods folder and leaves that mod's loader version out; on 9b728dc85f75 it loads the loader version as before.
+The loader copies each mod's `official\<folder>\` into the game's mods folder and leaves the rest of that mod out.
+Loader 2.x also made machines from `[[catalog]]` rows on game 9b728dc85f75; that build is gone, and 3.0 no longer
+reads those rows (a mod that has them still loads, and the log says which rows are not used).
 
 ## How close the two formats are
 
-| | the loader (`[[catalog]]`) | the game's format (`format = 1`) |
+| | loader 2.x (`[[catalog]]`, 9b728dc85f75 only) | the game's format (`format = 1`) |
 |---|---|---|
 | where | `<game>\mods\<mod>\` (or the zip) | `%APPDATA%\Dirt Town\<account>\mods\<folder>\`, no subfolders |
 | manifest | `mod.toml`: `name`, `version = "2.1"`, `[[catalog]]` rows | `mod.toml`: `format = 1`, `id`, `name`, `author`, `version = 210` (an integer), `[[item]] id / file` |
@@ -52,16 +54,16 @@ a stock class, so there is no hidden class behaviour to fight.
 
 ## One zip for both
 
-Our vehicle zips carry both versions:
+A vehicle zip has the outer `mod.toml` and the game's format in `official\`. (Zips made for loader 2.x also carried
+the loader version, for 9b728dc85f75; 3.0 leaves it out.)
 
 ```
-mods/heavy_haul/mod.toml                  the loader version (9b728dc85f75)
-mods/heavy_haul/machines/...
-mods/heavy_haul/official/heavy_haul/      the game's format (d688fe6ae923 and later)
+mods/heavy_haul/mod.toml                  name = "..." is enough
+mods/heavy_haul/official/heavy_haul/      the game's format
     mod.toml  tractor_haul.toml  tractor_haul.mesh  tractor_haul.jpg  ...
 ```
 
-- With the loader: drop the zip in `<game>\mods`. On a game with its own mods the loader copies
+- With the loader: drop the zip in `<game>\mods`. The loader copies
   `official\heavy_haul` to the game's mods folder (with a `.modloader` note in it, which the game ignores), updates
   it when the zip changes and takes it away when the zip goes. A folder of the same name that the loader did not
   make is never touched.
@@ -71,12 +73,36 @@ Rules of the copy (they are in the loader's `mod_dirs.cpp`):
 
 - The outer `mods/<mod>/mod.toml` must be there (a `name` line is enough). Without it the `official` folder is not
   copied.
-- On a game with its own mods, a mod with an `official` folder is handed to the game whole: the loader then loads
-  nothing else from that mod folder (no DLL, no files, no `[[site_edit]]`, no settings). Put code and file parts that
-  should also run on staging in a second mod folder.
+- A mod with an `official` folder is handed to the game whole: the loader then loads nothing else from that mod
+  folder (no DLL, no files, no `[[site_edit]]`, no settings). Put code and file parts in a second mod folder.
 - Each folder in `official\` that has a `mod.toml` is copied, to every player profile's mods folder. Only the files
   directly in it are copied: the game reads no subfolders.
 - If the game's mods folder does not exist yet, the game makes it on its first start: start the game once more.
+
+## What changed on staging2 2026-12-11: road drive, winch, deck and seats
+
+The developers' staging2 build 0.2.0 4b79ec0bbdee (Steam build 27314317, 2026-12-11) comes with the fourth version of
+their guide. It keeps format 2 and adds to it:
+
+- **`[[road_drive]]`:** a road vehicle's drive. The first axle steers, the gears change by speed, and it has a service
+  brake, a parking brake and a hand brake. It needs two or more axles.
+- **`[winch]`** and **`[deck]`:** a winch, and a deck that carries other machines.
+- **`[[passenger_seat]]`:** seats for other players beside the driver.
+- **Tow rings:** `[rings]` on a `[[recovery]]` point.
+- **`[[key_fob]]`**, **`[driver.rim]`** (the steering wheel rim the driver's hands hold) and new seat keys for the
+  chase camera.
+
+Still not possible in the game's format:
+
+- a machine without a seat: it is not offered at the station, and nothing tows or carries a mod machine without a
+  seat;
+- more than one steered axle;
+- prices: mod machines are free;
+- textures;
+- script values that are saved;
+- loading a mod while the game runs: mods are read only at game start.
+
+The loader copies these mods as it did before (format 2).
 
 ## What changed on staging 2026-12-10: wheels and articulated steering
 

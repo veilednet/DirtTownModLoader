@@ -28,8 +28,6 @@
 // 0x19C9B60(out double4, m) centre, 0x19C9C80(out float4, m) rotation (x, y, z, w). Footprint 0xCA7D40(site, n, 0,
 // out 0x30 bytes: four extents, then a vector freed with 0x1B0E4E0(p, size)).
 #include "kit_bring.h"
-#include "kit_models.h"
-#include "kit_stable.h"
 #include "ml_api.h"
 #include "net.h"
 #include <windows.h>
@@ -41,8 +39,6 @@
 #include <string>
 #include <vector>
 
-extern "C" std::uint64_t KitBoxPrefix(const char* row);   // kit.cpp
-extern "C" std::uint64_t g_kitLooseFlag;                  // kit_thunks.asm: the byte that lifts the 16-container check
 
 namespace kbr {                     // (named: the offline test builds all the files as one)
 using std::uintptr_t;
@@ -85,20 +81,6 @@ struct Build {
     const char *hFindMine, *hSendCheck, *hSendBack, *hOwn, *hSetFind, *hUnlink, *hStrDtor, *hRoom, *hOwnSet, *hOwnCount;
     const char *hOrder, *hCatalog, *hCatStock;
 };
-const Build kPublic = { "9b728dc85f75",
-    0x14EE0, 0x152EC, 0x153B4, 0x14E10, 0x16A58, 0x11330, 0x12010, 0x152F0, 0x133BC, 0x11348, 0x15650, 0x15668, 0xED0,
-    0xCC5B40, 0xCC7630, 0xCDA8A0, 0x102DDD0, 0x19FEC60, 0x19FED80, 0x1B43BE0, 0xCC78A0, 0xCC7DC0, 0xCD83D2, 0xCD8407,
-    0xC94740, 0xED7E50, 0xC97BB0,
-    0xCCDF30, 0x10294F0, 0x1040270, 0xCCB230, 0x12E3EA0, 0x1B35EF0, 0x1AF9CD0, 0x101A8F0, 0xCCB2C9, 0x12FECE9,
-    0xCC20F0, 0xCCD4C0, 0xCC2960, 0xCC9E10,
-    0, 0, 0,
-    "4157415641554154555756534881ec48", "4154555756534881ecb0000000", "555756534881ece8000000",
-    "4157415641554154555756534881ec08", "56534883ec58", "4883ec78", "e9dbffffff", "4154555756534883ec10",
-    "5756534881ecb0000000", "4883ec384989ca83b9f052010002", "4157415641554154555756534881ec78", "c5d857e4448b81182b0000",
-    "4157415641554154555756534883ec58", "534883ec30488b81e84e0100", "555756534883ec484889d7",
-    "4157415641554154555756534881ec28010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
-    "488b014883c1104839c8", "555756534883ec48488b42084889d74889ce", "488dae48130100", "4883ab7013010001",
-    nullptr, nullptr, nullptr };
 const Build kD688 = { "d688fe6ae923",
     0x15290, 0x1567C, 0x15734, 0x151C0, 0x16EBC, 0x11770, 0x12498, 0x15680, 0x1373C, 0x11788, 0x159D0, 0x159E8, 0xEF0,
     0xC0C880, 0xC0E0D0, 0xC1E930, 0xF72420, 0x19D4260, 0x19D4380, 0x1B16DE0, 0xC0E340, 0xC0E860, 0xC1CC02, 0xC1CC37,
@@ -161,8 +143,22 @@ const Build k5c25 = { "5c25db8fe242",
     "4157415641554154555756534881ec48010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
     "488b014883c1104839c8", nullptr, nullptr, nullptr,
     "555756534883ec684889cb4889d680b9d0150100", "4157415641554154555756534883ec580fb605", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25 };   // the game builds with their own mods
-const Build* B = &kPublic;
+const Build k4b79 = { "4b79ec0bbdee",
+    0x15790, 0x15B7C, 0x15C34, 0x156C0, 0x173C4, 0x115F0, 0x12670, 0x15B80, 0x13920, 0x11608, 0x15ED0, 0x15EE8, 0x1110,
+    0xC91900, 0xC93150, 0xCA4F50, 0xFF8D00, 0x1A5F040, 0x1A5F160, 0x1BA5AE0, 0xC933C0, 0xC938E0, 0xCA2232, 0xCA2267,
+    0xC5E0A0, 0xEEB450, 0xC619F0,
+    0xC9A970, 0xFF3F20, 0x1009A70, 0xC96D30, 0x127AE30, 0x1B98730, 0x1B5E430, 0, 0, 0,
+    0, 0xC98940, 0xC8E440, 0xC95970,
+    0xCF90D0, 0x4D1850, 0x4D194C,
+    "4157415641554154555756534881ec38", "4154555756534881ecb0000000", "555756534881ece8000000",
+    "4157415641554154555756534881ec28", "56534883ec58", "4883ec78", "e9dbffffff", "4154555756534883ec10",
+    "5756534881ecb0000000", "4883ec384989ca83b9805b010002", "4157415641554154555756534881ec68020000", "c5d857e4448b81582c0000",
+    "4157415641554154555756534881ec88000000", "534883ec30488b8198570100", "5756534883ec40c5f8117424304889d7",
+    "4157415641554154555756534881ec48010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
+    "488b014883c1104839c8", nullptr, nullptr, nullptr,
+    "555756534883ec684889cb4889d680b9f0150100", "4157415641554154555756534883ec580fb605", "41b8" };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79 };   // the game builds with their own mods
+const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
 bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva are hex (no rva or no hex: false)
     if (!rva || !hex || !g_ib) return false;
@@ -224,7 +220,7 @@ bool GetRef(uintptr_t s, Ref& r) {
         r.yaw = (fx * fx + fz * fz > 1e-6f) ? std::atan2(fx, fz) : 0.0f;
     }
     alignas(32) double c[4];
-    if (r.seated) (*(void* (***)(double*, uintptr_t))r.m)[22](c, r.m);   // a machine's position (vtable slot 22)
+    if (r.seated) (*(void* (***)(double*, uintptr_t))r.m)[ml::PosSlot()](c, r.m);   // a machine's position (vtable, ml::PosSlot)
     else Centre(c, r.m);                                                     // the figure's centre (0x19C9B60 is the figure's)
     r.x = c[0]; r.z = c[2];
     return std::isfinite(r.x) && std::isfinite(r.z) && std::isfinite(r.yaw);
@@ -348,68 +344,10 @@ uint32_t BeforeOrderBody(uintptr_t s, const char* row, uint32_t flags) {
     return foot ? flags : flags | 0x10000u;               // seated: to the station (the game brings only to one on foot)
 }
 
-void SpawnRaw(void* res, uintptr_t s, void* req) {
-    uint8_t* loose = (uint8_t*)g_kitLooseFlag;
-    uint8_t was = loose ? *loose : 0;                      // set for good when mod_loader.ini lifts the limit
-    if (loose) *loose = 1;                                 // past the game's 16 containers
-    __try { Spawn(res, s, req); } __finally { if (loose) *loose = was; }
-}
+void SpawnRaw(void* res, uintptr_t s, void* req) { Spawn(res, s, req); }
 
-void SpawnBoxBody(uintptr_t s, const char* row) {
-    uint64_t pre = KitBoxPrefix(row);
-    if (!pre) return;
-    Ref ref;
-    if (!GetRef(s, ref)) { Log("kit: %s not spawned: nobody on foot and no machine driven", row); return; }
-    char name[24];
-    memcpy(name, &pre, 8);
-    snprintf(name + 8, sizeof name - 8, "%u", Tick(s) % 10000000u);
-    size_t len = strlen(name);
-    // where it first appears: to your right, clear of the machine you sit in; then put down properly
-    float side = 4.0f;
-    if (ref.seated) { Footprint v; if (GetFoot(s, ref.n, v)) side += v.Radius(); }
-    float rx = std::cos(ref.yaw), rz = -std::sin(ref.yaw);
-    alignas(16) uint8_t req[0x100] = {};
-    alignas(16) uint8_t res[0x200] = {};
-    *(uint8_t**)(req + 0x08) = req + 0x18; *(uint64_t*)(req + 0x10) = 6; memcpy(req + 0x18, "tipper", 7);
-    *(float*)(req + 0x28) = (float)ref.x + rx * side;
-    *(float*)(req + 0x2C) = (float)ref.z + rz * side;
-    *(uint8_t**)(req + 0x38) = req + 0x48; *(uint64_t*)(req + 0x40) = len; memcpy(req + 0x48, name, len + 1);
-    req[0x70] = 2;
-    SpawnRaw(res, s, req);
-    uint64_t n = UINT64_MAX;
-    for (uint64_t i = Count(s); i-- > 0;) if (uintptr_t m = Mach(s, i); m && Name(m) == name) { n = i; break; }
-    if (n == UINT64_MAX) { Log("kit: %s (%s) not spawned: the game refused it", name, row); return; }
-    float ox = 0, oz = 0;
-    if (PutNear(s, n, ref, ox, oz)) Log("kit: %s put down %s at (%.1f, %.1f)", name, ref.seated ? "beside your machine" : "next to you", ox, oz);
-    else Log("kit: %s stays where it appeared: no free spot near you", name);
-}
 // a trailer of a mod from the F6 menu: its stock class (cls) named <row>_<tick>, put down next to you or beside
 // your machine. The trailer factory hook picks the mod's spec by that name.
-void SpawnTrailerBody(uintptr_t s, const char* row, const char* cls) {
-    Ref ref;
-    if (!GetRef(s, ref)) { Log("kit: %s not spawned: nobody on foot and no machine driven", row); return; }
-    char name[16];
-    snprintf(name, sizeof name, "%s_%u", row, Tick(s) % 1000000u);
-    size_t len = strlen(name), clen = strlen(cls);
-    if (len > 15 || clen > 15) return;
-    float side = 6.0f;
-    if (ref.seated) { Footprint v; if (GetFoot(s, ref.n, v)) side += v.Radius(); }
-    float rx = std::cos(ref.yaw), rz = -std::sin(ref.yaw);
-    alignas(16) uint8_t req[0x100] = {};
-    alignas(16) uint8_t res[0x200] = {};
-    *(uint8_t**)(req + 0x08) = req + 0x18; *(uint64_t*)(req + 0x10) = clen; memcpy(req + 0x18, cls, clen + 1);
-    *(float*)(req + 0x28) = (float)ref.x + rx * side;
-    *(float*)(req + 0x2C) = (float)ref.z + rz * side;
-    *(uint8_t**)(req + 0x38) = req + 0x48; *(uint64_t*)(req + 0x40) = len; memcpy(req + 0x48, name, len + 1);
-    req[0x70] = 2;
-    Spawn(res, s, req);
-    uint64_t n = UINT64_MAX;
-    for (uint64_t i = Count(s); i-- > 0;) if (uintptr_t m = Mach(s, i); m && Name(m) == name) { n = i; break; }
-    if (n == UINT64_MAX) { Log("kit: %s (%s, a %s) not spawned: the game refused it", name, row, cls); return; }
-    float ox = 0, oz = 0;
-    if (PutNear(s, n, ref, ox, oz)) Log("kit: %s (a %s) put down %s at (%.1f, %.1f)", name, cls, ref.seated ? "beside your machine" : "next to you", ox, oz);
-    else Log("kit: %s (a %s) stays where it appeared: no free spot near you", name, cls);
-}
 
 // ---- a command file for setting up scenes (tests, screenshots): <game>\mods\kit_cmd.txt, read on the game thread
 // about twice a second while in a site, then renamed to kit_cmd.done. One command a line:
@@ -440,10 +378,10 @@ bool SafeName(uintptr_t m, char* out, size_t n) {
     __try { GStr g = At<GStr>(m + 8); if (!g.p || g.n >= n) return false; memcpy(out, g.p, (size_t)g.n); out[g.n] = 0; return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-// any machine's position: its vtable slot 22 (0xB0), as the trainer reads it (0x19C9B60 is the figure's own centre)
+// any machine's position: its vtable slot 22 (0xB0; 23 on 5c25, 24 on 4b79, ml::PosSlot), as the trainer reads it (0x19C9B60 is the figure's own centre)
 using PosFn = void* (*)(double* out, uintptr_t m);
 bool SafeCentre(uintptr_t m, double* c) {
-    __try { (*(PosFn**)m)[22](c, m); return std::isfinite(c[0]) && std::isfinite(c[2]); }
+    __try { (*(PosFn**)m)[ml::PosSlot()](c, m); return std::isfinite(c[0]) && std::isfinite(c[2]); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 void OwnersLog(uintptr_t s, uint64_t i, const char* row);
@@ -467,10 +405,6 @@ void RunCmd(uintptr_t s, const char* line) {
     float x = 0, y = 0, z = 0, w = 0;
     if (sscanf_s(line, "%15s", op, (unsigned)sizeof op) != 1 || op[0] == '#') return;
     if (!strcmp(op, "owners")) { OwnersLog(s, UINT64_MAX, nullptr); return; }
-    if (!strcmp(op, "antitip")) {                         // the kit's roll help: 9b728dc85f75 only
-        if (B == &kPublic) kit::stable::Cmd(s, line); else Log("cmd: antitip is not on game %s", B->id);
-        return;
-    }
     if (!strcmp(op, "why")) {                            // the game's checks in its "which is yours" (0xCCDF30), per machine
         const int player = At<int>(s + B->player);
         int* seat = At<int*>(s + B->player + 4);
@@ -1023,70 +957,7 @@ extern "C" uint32_t KitBeforeOrder(std::uintptr_t site, const char* row, uint32_
     if (!kbr::g_ok || !site || !row) return flags;
     __try { return kbr::BeforeOrderBody(site, row, flags); } __except (EXCEPTION_EXECUTE_HANDLER) { return flags; }
 }
-extern "C" void KitSpawnTrailer(std::uintptr_t site, const char* row, const char* cls) {
-    if (!kbr::g_ok || !site || !row || !cls) return;
-    __try { kbr::SpawnTrailerBody(site, row, cls); } __except (EXCEPTION_EXECUTE_HANDLER) { kbr::Log("kit: spawning %s failed", row); }
-}
-extern "C" void KitSpawnLooseBox(std::uintptr_t site, const char* row) {
-    if (!kbr::g_ok || !site || !row) return;
-    __try { kbr::SpawnBoxBody(site, row); } __except (EXCEPTION_EXECUTE_HANDLER) { kbr::Log("kit: spawning %s failed", row); }
-}
 
-// ---- the row of a machine. For every machine the game keeps a record whose first field is the row it came from;
-// 0xCC9E10 returns it. For a kit variant (a machine whose spec is a mod's, named dozer_large) that record holds
-// the base class (dozer): the game's own "find yours" (0xCCDF30), send-back, the board's "on the site" and the
-// owned list then never match the mod's row. KitRowOf answers the mod row for those machines, by name.
-namespace kbr {
-struct LStr { const char* p; uint64_t n; uint64_t cap; uint64_t pad; };   // a libstdc++ string, as the game's
-struct ModRow { char name[64]; size_t len; LStr s; };
-ModRow* g_modRows = nullptr; size_t g_modRowCount = 0;
-using RowOfFn = const LStr* (*)(uintptr_t site, uint64_t i);
-RowOfFn RowOfGame = nullptr;
-constexpr uint32_t RVA_ROWOF = 0xCC9E10;
-
-bool NameIsRow(const char* nm, size_t n, const ModRow& r) {   // IsRow on raw chars
-    if (n < r.len || memcmp(nm, r.name, r.len)) return false;
-    if (n == r.len) return true;
-    if (nm[r.len] != '_' || n == r.len + 1) return false;
-    for (size_t i = r.len + 1; i < n; i++) if (nm[i] < '0' || nm[i] > '9') return false;
-    return true;
-}
-const LStr* ModRowOf(uintptr_t s, uint64_t i, const LStr* game) {
-    uintptr_t m = Mach(s, i);
-    if (!m) return game;
-    GStr g = At<GStr>(m + 8);
-    if (!g.p || !g.n || g.n >= 64) return game;
-    for (size_t k = 0; k < g_modRowCount; k++) {
-        const ModRow& r = g_modRows[k];
-        if (!NameIsRow(g.p, (size_t)g.n, r)) continue;
-        if (game && game->n == r.len && game->p && !memcmp(game->p, r.name, r.len)) return game;
-        return &r.s;
-    }
-    return game;
-}
-}
-
-extern "C" const void* KitRowOf(std::uintptr_t site, std::uint64_t i) {
-    const kbr::LStr* game = kbr::RowOfGame(site, i);
-    __try { return kbr::ModRowOf(site, i, game); } __except (EXCEPTION_EXECUTE_HANDLER) { return game; }
-}
-
-bool kit::bring::SetModRows(std::uint8_t* ib, const char* const* rows, std::size_t n) {
-    using namespace kbr;
-    if (memcmp(ib + RVA_ROWOF, "\x57\x56\x53\x48\x83\xEC\x20\x48\x8B\x81\xE0\x4E\x01\x00", 14)) return false;
-    RowOfGame = (RowOfFn)(ib + RVA_ROWOF);
-    g_modRows = new ModRow[n ? n : 1]();          // never freed: the game holds pointers into it
-    size_t k = 0;
-    for (size_t j = 0; j < n; j++) {
-        size_t len = strlen(rows[j]);
-        if (!len || len >= sizeof g_modRows[k].name) continue;
-        ModRow& r = g_modRows[k++];
-        memcpy(r.name, rows[j], len); r.len = len;
-        r.s.p = r.name; r.s.n = len; r.s.cap = len;
-    }
-    g_modRowCount = k;
-    return true;
-}
 
 namespace kbr {
 // the station's order (the kit's F6 menu calls it the same way): (site, request) with the row's name at +0x00 (pointer,
@@ -1141,9 +1012,6 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
 }
 }  // namespace kbr
 
-bool kit::bring::Init(std::uint8_t* ib, std::uint8_t* flag, LogFn log) {
-    return flag != nullptr && kbr::InitWith(ib, flag, log, kbr::kPublic);
-}
 bool kit::bring::InitLight(std::uint8_t* ib, const char* id, LogFn log) {
     const kbr::Build* bd = nullptr;
     for (const kbr::Build* x : kbr::kLightBuilds) if (id && !strcmp(id, x->id)) bd = x;
@@ -1178,6 +1046,14 @@ std::uint32_t kit::bring::Catalog(const std::uint8_t** rows, std::uint32_t* stoc
         return (std::uint32_t)span.n;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+bool kit::bring::FigureCentre(std::uintptr_t figure, double xyz[3]) {
+    if (!figure || !kbr::g_ok || !kbr::Centre) return false;
+    alignas(32) double c[4] = {};
+    __try { kbr::Centre(c, figure); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) return false;
+    xyz[0] = c[0]; xyz[1] = c[1]; xyz[2] = c[2];
+    return true;
+}
 bool kit::bring::Where(std::uintptr_t site, double& x, double& z, std::uintptr_t& driven) {
     if (!kbr::g_ok || !site) return false;
     __try {
@@ -1187,51 +1063,8 @@ bool kit::bring::Where(std::uintptr_t site, double& x, double& z, std::uintptr_t
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-bool kit::bring::SpawnExcavatorBucket(std::uintptr_t site, const char* id, char* out, std::size_t n) {
-    if (!kbr::g_ok || !site) {
-        snprintf(out,n,"enter a site first");
-        return false;
-    }
-    kbr::Ref ref;
-    if (!kbr::GetRef(site,ref)) {
-        snprintf(out,n,"player position unavailable");
-        return false;
-    }
-    char made[16];
-    if (kbr::SpawnBeside(site,id,"planing_bucket",ref,true,made,sizeof made,out,n,false) < 0) return false;
-    snprintf(out,n,"spawned beside you");
-    return true;
-}
-// Multiplayer check (read only): a hitched trailer (+0xDA8 = the towing machine) should be simulated by the same
-// game as its tow. If not, each game runs its own physics for the pair and the trailer overshoots/jumps on the
-// others' screens. Logs each mismatched pair once; the two-player test says if this is the cause.
-static std::uintptr_t TowOf(std::uintptr_t m) {
-    __try { return *(std::uintptr_t*)(m + 0xDA8); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-}
-static void HitchCheckBody(std::uintptr_t site) {
-    static ULONGLONG next = 0; ULONGLONG now = GetTickCount64();
-    if (!net::Online(site) || now < next) return;
-    next = now + 2000;
-    static std::vector<std::pair<std::uintptr_t, int>> told;
-    for (std::uint64_t i = 0, n = kbr::Count(site); i < n; i++) {
-        std::uintptr_t m = kbr::Mach(site, i);
-        if (!m) continue;
-        std::uintptr_t tow = TowOf(m);
-        if (!tow || tow == m) continue;
-        int st = net::SimulatorOfMachine(site, tow);
-        if (st == -2) continue;                          // not a machine on the site: not a hitch
-        int sm = net::Simulator(site, i);
-        if (sm < 0 || st < 0 || sm == st) continue;
-        bool seen = false; for (auto& t : told) if (t.first == m && t.second == st) seen = true;
-        if (seen) continue;
-        told.push_back({ m, st });
-        kbr::Log("net: %s is hitched to %s but simulated by player %d, the tow by player %d (desync risk)",
-            kbr::Name(m).c_str(), kbr::Name(tow).c_str(), sm, st);
-    }
-}
 void kit::bring::Tick(std::uintptr_t site) {
     if (!kbr::g_ok || !site) return;
-    HitchCheckBody(site);
     __try { kbr::TickBody(site); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     __try { kbr::CmdTick(site); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     __try { kbr::SweepBody(site); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -1258,5 +1091,4 @@ int kit::bring::MoveTo(std::uintptr_t site, const char* name, float x, float z, 
 
 extern "C" void KitBringFrame(std::uintptr_t site) {
     kit::bring::Tick(site);
-    kit::models::TailgateKey(site);                     // the tailgate lock key in hook trucks (kit_models.cpp)
 }

@@ -894,12 +894,23 @@ int WorldNearest(void* L) {
 // as floats at +0x10; the height is their sum). GetCell gives a cell's current record (an edit's, else the base
 // array's), SetCell queues a new record the way the game's own edits do (it marks the tile for the mesh, physics
 // and the other players). The grid's place in the site comes from the ground-height code the machines carry.
-std::uint32_t g_getCell = 0, g_setCell = 0, g_gridOff = 0;
+// The grid's fields sit g_gridShift further on newer games (0 up to 5c25, 0x18 on 4b79): read from GetCell's own
+// "div dword ptr [rcx + width]", 0x9C on the older ones.
+std::uint32_t g_getCell = 0, g_setCell = 0, g_gridOff = 0, g_gridShift = 0;
 void FindTerrainEdit() {
-    static const std::uint8_t gc[] = { 0x57, 0x56, 0x53, 0x4C, 0x8B, 0x89, 0x18, 0x08, 0x00, 0x00 };
-    g_getCell = FindBytes(gc, sizeof gc);
+    // push rdi, rsi, rbx; mov r9, [rcx + disp32]; mov eax, edx; mov r8d, edx; xor edx, edx; div dword ptr [rcx + width]
+    static const std::uint8_t head[] = { 0x57, 0x56, 0x53, 0x4C, 0x8B, 0x89 };
+    static const std::uint8_t tail[] = { 0x89, 0xD0, 0x41, 0x89, 0xD0, 0x31, 0xD2, 0xF7, 0xB1 };
+    int hits = 0;
+    for (std::uint32_t i = g_textLo; i + 0x20 < g_textHi; i++) {
+        if (g_ib[i] != 0x57 || memcmp(g_ib + i, head, sizeof head) || memcmp(g_ib + i + 10, tail, sizeof tail)) continue;
+        std::uint32_t w; memcpy(&w, g_ib + i + 19, 4);
+        if (w < 0x9C || w > 0x19C) continue;
+        hits++; g_getCell = i; g_gridShift = w - 0x9C;
+    }
+    if (hits != 1) g_getCell = 0;
     g_setCell = FuncUsing("ground: edit budget exceeded, dropping edit", 0x80);
-    Log("luau: terrain edits: get cell +0x%X, set cell +0x%X%s", g_getCell, g_setCell,
+    Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");
 }
 // the grid's offset in the site, read once from the height code (the invoker jumps to it; it takes the grid
@@ -928,6 +939,7 @@ bool Grid(std::uintptr_t* grid) {
 }
 struct GridInfo { std::uint32_t w, h; float cell; std::int32_t ox, oz; };
 bool ReadGrid(std::uintptr_t g, GridInfo* gi) {
+    g += g_gridShift;
     __try {
         gi->w = *(std::uint32_t*)(g + 0x9C); gi->h = *(std::uint32_t*)(g + 0xA0); gi->cell = *(float*)(g + 0xAC);
         gi->ox = *(std::int32_t*)(g + 0xBC); gi->oz = *(std::int32_t*)(g + 0xC0);
