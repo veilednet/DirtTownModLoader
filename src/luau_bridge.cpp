@@ -274,6 +274,14 @@ void FindSession() {
         if (!memcmp(g_ib+0xD70B20,"\x53\x48\x83\xEC\x40\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\xF8\x60\x01\x00",20))
             g_ss.spawnBeside=0xD70B20;
     }
+    // Public 8bc760ee0dcf: the staging3 code, the simulator list in rdx, the site's fields moved again.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "8bc760ee0dcf") &&
+        g_ss.online==0x163B8 && g_ss.player==0x15C14 && g_textHi>0xD6D820) {
+        if (!memcmp(g_ib+0xD6D807,"\x48\x8B\x96\x18\x5C\x01\x00",7))
+            g_ss.owners=0x15C18;
+        if (!memcmp(g_ib+0xD52C60,"\x53\x48\x83\xEC\x40\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\xB8\x63\x01\x00",20))
+            g_ss.spawnBeside=0xD52C60;
+    }
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
     Log("luau: sessions: in-session flag site+0x%X, this game's player site+0x%X, simulators site+0x%X, spawn beside "
@@ -957,6 +965,13 @@ void FindTerrainEdit() {
         g_setCell=0x91DFF0;
         g_gridOff=0x39F0;
     }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"8bc760ee0dcf") &&
+        g_getCell==0x8F9FB0 && !g_gridShift && g_textHi>0x914B80 &&
+        !memcmp(g_ib+0x914620,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x914B78,"\xE8\xA3\xFA\xFF\xFF",5)) {
+        g_setCell=0x914620;
+        g_gridOff=0x3978;
+    }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");
 }
@@ -1457,7 +1472,9 @@ bool IsHost(std::uintptr_t s) { return !Online(s) || Player(s) == 0; }
 int Simulator(std::uintptr_t s, std::uint64_t i) {
     if (!Online(s)) return 0;
     std::uintptr_t v[2] = {}; std::int32_t who = -1;
-    if (!g_ss.owners || !At(s + g_ss.owners, v, sizeof v) || v[1] < v[0] || i >= (v[1] - v[0]) / 4) return -1;
+    if (!g_ss.owners || !At(s + g_ss.owners, v, sizeof v)) return -1;
+    const std::uint64_t n = ml::SiteCountList() ? v[1] : v[1] < v[0] ? 0 : (v[1] - v[0]) / 4;   // {data, count} on 8bc760ee0dcf
+    if (i >= n) return -1;
     return At(v[0] + i * 4, &who, 4) ? who : -1;
 }
 bool SimulatedHere(std::uintptr_t s, std::uint64_t i) { return !Online(s) || Simulator(s, i) == Player(s); }
@@ -1701,6 +1718,12 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
         Log("luau: world.complete_job: game+0x%X, done records site+0x%X%s", g_claimFn, g_doneRecs, g_claimFn ? "" : " (not found: off)");
     }
     Log("luau: world.jobs: tasks at site+0x%X, state at site+0x%X%s", g_jobs.tasks, g_jobs.state, g_jobs.tasks ? "" : " (not found: world.jobs is empty)");
+    // public 8bc760ee0dcf: the task list is {data, count} and the claim reads a count too; the job calls are not ported
+    // to that form yet, so they are off there (an end pointer passed as a count would walk far past the record)
+    if (ml::SiteCountList() && (g_jobs.tasks || g_claimFn)) {
+        g_jobs.tasks = g_jobs.state = 0; g_claimFn = g_doneRecs = 0;
+        Log("luau: world.jobs and world.complete_job off on this build (the site's lists are {data, count})");
+    }
     {   // the game's machine removal: the function with "remove: %s%s at tick"
         std::uint32_t l = LeaOfPrefix("remove: %s%s at tick"), b = 0, e = 0;
         if (l && FuncOf(l, &b, &e)) g_removeFn = b;

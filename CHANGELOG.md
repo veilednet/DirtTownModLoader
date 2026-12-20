@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added public `8bc760ee0dcf` (Steam 27535554), the December 20 public update. All earlier builds stay supported, with SDK v5.
+- On this build the main loop keeps the site in r14 (new HUD thunks), and the site's lists (machines, state and owner bytes, simulators) are `{data, count, capacity}` instead of `{begin, end}`; the loader reads both forms.
+- Extended Luau's `world.jobs` and `world.complete_job` are off on this build for now (the task list has the new form too).
+- Native plugins need their own update for `8bc760ee0dcf`.
+
 ## 4.0.6
 
 - Added staging3 `6b14b4017d86` (Steam 27489676), the December 17 staging3 update. The earlier staging3 `a6b08be93651` and `2d4db417ddf2`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds stay supported, with SDK v5.

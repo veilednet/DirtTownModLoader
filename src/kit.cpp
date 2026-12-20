@@ -93,13 +93,14 @@ struct LightBuild {
     uint32_t springs, springCalls[2];                     // the site's springs, called twice a tick: tick
     uint32_t drawItem;                                    // the draw-item routine (its 0x71-byte body runs on the stub page)
     uint32_t hudSite, hudFn, lateSite, lateFn; const char* lateBefore;   // the main loop's HUD call and the call after it
-    int siteReg;                                          // where the main loop keeps the site: 0 r15, 1 rdi, 2 r12
+    int siteReg;                                          // where the main loop keeps the site: 0 r15, 1 rdi, 2 r12, 3 r14
     uint32_t mouseSite; const char* mouseBytes; int mouseLen;            // cmp <flag>, [rsp + x]: the mouse for the UI
     uint32_t cabCall, cabDraw, camCall, camFn, cabChk1, cabChk2;
     uint32_t footCall, footLea, addText;                  // the main menu's foot line (AddText) and its lea of the text
     kit::spawner::LightImGui imgui;
     uint32_t siteMachines, siteSeat, sitePlayer, siteWalkers;   // ml API: machine list, driven number, local player, first figure
     int posSlot;                                          // a machine's position in its vtable (0 = slot 22; checked per build with chk_posslot.py)
+    bool countList = false;                               // the site's machine list is {data, count, capacity}, not {begin, end}
 };
 static const LightBuild kLight[] = {
     { "d688fe6ae923", 32177152,
@@ -202,6 +203,17 @@ static const LightBuild kLight[] = {
       0x1351BFF, 0x1351B2C, 0x1918A30,
       { 0x22B6728, 0x1D24658, 0x1D24650, 0x22B67A0, 0x18A3D10, 0x18F5F4E },
       0x154A0, 0x1589C, 0x15954, 0x153D0, 30 },
+    // Public 0.2.0 8bc760ee0dcf (Steam 27535554). Mapped from 25c710534b58: the main loop keeps the site in r14, the
+    // site's machine list is {data, count, capacity} now, position slot 30.
+    { "8bc760ee0dcf", 34397464,
+      0xD3DD70, { 0xFAC204, 0xFAED43 },
+      0x3F02E0,
+      0x97AAA4, 0x947150, 0x974646, 0xD486E0, "4c89f24c89e9", 3,
+      0x971330, "3a9c2450020000", 7,
+      0x939F16, 0x1284E30, 0x973FA7, 0x946BB0, 0x1284C8B, 0x1284D1D,
+      0x12E9AD4, 0x12E99FC, 0x18B8BB0,
+      { 0x22BA728, 0x1D25678, 0x1D25670, 0x22BA7A0, 0x1843E90, 0x18960CE },
+      0x15760, 0x15B5C, 0x15C14, 0x15690, 30, true },
 };
 
 
@@ -212,6 +224,8 @@ extern "C" void KitHudThunkRdi();
 extern "C" void KitHudLateThunkRdi();
 extern "C" void KitHudThunkR12();
 extern "C" void KitHudLateThunkR12();
+extern "C" void KitHudThunkR14();
+extern "C" void KitHudLateThunkR14();
 extern "C" void KitMouseThunkBl();
 extern "C" void KitLightSprings();
 extern "C" void KitLightTick(uintptr_t site) { ml::Tick(site); }
@@ -261,10 +275,10 @@ static bool PatchLight(const LightBuild& L) {
     if (imgui && Call5Is(L.hudSite, L.hudFn) && Call5Is(L.lateSite, L.lateFn) && BytesAre(L.lateSite - uint32_t(strlen(L.lateBefore) / 2), L.lateBefore) &&
         BytesAre(L.mouseSite, L.mouseBytes)) {
         g_kitHudNext = (uint64_t)(g_ib + L.hudFn);
-        absJmp(stubs + 0x40, L.siteReg == 2 ? (void*)&KitHudThunkR12 : L.siteReg == 1 ? (void*)&KitHudThunkRdi : (void*)&KitHudThunkR15);
+        absJmp(stubs + 0x40, L.siteReg == 3 ? (void*)&KitHudThunkR14 : L.siteReg == 2 ? (void*)&KitHudThunkR12 : L.siteReg == 1 ? (void*)&KitHudThunkRdi : (void*)&KitHudThunkR15);
         w.Call(L.hudSite, stubs + 0x40);
         g_kitLateNext = (uint64_t)(g_ib + L.lateFn);
-        absJmp(stubs + 0x60, L.siteReg == 2 ? (void*)&KitHudLateThunkR12 : L.siteReg == 1 ? (void*)&KitHudLateThunkRdi : (void*)&KitHudLateThunkR15);
+        absJmp(stubs + 0x60, L.siteReg == 3 ? (void*)&KitHudLateThunkR14 : L.siteReg == 2 ? (void*)&KitHudLateThunkR12 : L.siteReg == 1 ? (void*)&KitHudLateThunkRdi : (void*)&KitHudLateThunkR15);
         w.Call(L.lateSite, stubs + 0x60);
         // the mouse: the replaced compare runs again on the stub page, then back
         uint8_t* back = stubs + 0x80;
@@ -312,6 +326,7 @@ bool PatchGame(LogFn log, const std::vector<std::string>& plugins) {
         if (size == L.size && id == L.id) {
             ml::SetPosSlot(L.posSlot ? L.posSlot : 22);
             ml::SetSite(true, L.siteMachines, L.siteSeat, L.sitePlayer, L.siteWalkers);
+            ml::SetSiteCountList(L.countList);
             if (!kit::bring::InitPosition((uint8_t*)GetModuleHandleW(nullptr), L.id))
                 Log("SDK: on-foot player position unavailable");
             ml::StartServices();

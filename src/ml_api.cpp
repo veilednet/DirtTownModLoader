@@ -186,10 +186,16 @@ float ApiNoticeBottom() { return ModLoaderNoticeBottom(); }
 // ---- the site
 template <class T> T At(std::uintptr_t a) { return *(const T*)a; }
 // the site's figures for this build (ml::SetSite): the kit build's by default
-struct SiteOffsets { bool known = true; bool light = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10; };
+struct SiteOffsets { bool known = true; bool light = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10;
+                     bool countList = false; };    // the list is {data, count, capacity} (public 8bc760ee0dcf)
 SiteOffsets g_site;
+// the machine list's end: {begin, end}, or {data, count} where countList is set
+std::uintptr_t ListEnd(std::uintptr_t s, std::uintptr_t b) {
+    std::uintptr_t e = At<std::uintptr_t>(s + g_site.machines + 8);
+    return g_site.countList ? (e <= 4096 ? b + e * 8 : 0) : e;
+}
 std::uintptr_t MachineAt(std::uintptr_t s, std::int64_t n) {
-    std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
+    std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = ListEnd(s, b);
     if (n < 0 || !b || e < b || (e - b) / 8 > 4096 || (std::uint64_t)n >= (e - b) / 8) return 0;
     return At<std::uintptr_t>(b + (std::uint64_t)n * 8);
 }
@@ -241,7 +247,7 @@ int ApiMachineName(std::uintptr_t m, char* out, int n) {
 int MachineCount(std::uintptr_t s) {
     if (!s || !g_site.known) return 0;
     __try {
-        std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
+        std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = ListEnd(s, b);
         if (!b || e < b || (e - b) / 8 > 4096) return 0;
         return (int)((e - b) / 8);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
@@ -427,7 +433,10 @@ int PosSlot() { return g_posSlot; }
 void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers) {
     g_site.known = known; g_site.light = known;
     g_site.machines = machines; g_site.seat = seat; g_site.player = player; g_site.walkers = walkers;
+    g_site.countList = false;
 }
+void SetSiteCountList(bool on) { g_site.countList = on; }
+bool SiteCountList() { return g_site.countList; }
 
 void LoaderWrote(const void* at, std::size_t len) {
     std::lock_guard<std::mutex> lk(g_hookLock);

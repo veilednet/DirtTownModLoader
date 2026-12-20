@@ -205,7 +205,23 @@ const Build kB6b1 = { "6b14b4017d86",
     "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
     "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
     "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1 };
+// Public 0.2.0 8bc760ee0dcf (Steam 27535554). The staging3 code with the site's fields moved again (+0x650..+0x660 from
+// 25c710534b58, a figure's +0x80). The site's lists are {data, count, capacity} now (VEnd, ml::SiteCountList).
+const Build kN8bc = { "8bc760ee0dcf",
+    0x15760, 0x15B5C, 0x15C14, 0x15690, 0x174BC, 0x11458, 0x125B0, 0x15B60, 0x138E0, 0x11470, 0x15EB0, 0x15EC8, 0x1190,
+    0xD4E440, 0xD4FBF0, 0xD5E420, 0x10AF850, 0x1BE01D0, 0x1BE02F0, 0x1CFA990, 0xD4FE60, 0xD503B0, 0xD5C8FF, 0xD5C934,
+    0xD14640, 0xFA56B0, 0xD19D00,
+    0xD57500, 0x109D710, 0x10BF8E0, 0xD54D70, 0xF33330, 0x1CECF50, 0x1CB3910, 0, 0, 0,
+    0, 0xD56C80, 0xD4A650, 0xD521B0,
+    0xD7A820, 0x5837E0, 0x583975,
+    "4157415641554154555756534881ec58", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec38", "56534883ec58c5f811742440488b0248", "4883ec78c5f811742450c5f8117c2460", "e9dbffffff9090909090909090909090", "4155415455575653488b81781c01004c",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b9605b0100027410", "4157415641554154555756534881ec68", "c5e057db448b81202c0000c5fa10a124",
+    "4157415641554154555756534883ec68", "534883ec3089d34589c14c3b89685701", "534883ec304c89c34989d08b91145c01",
+    "4157415641554154555756534881ec38", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecb8", "4157415641554154555756534881ec68", "41b8" };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1, &kN8bc };
 // What only the staging3 builds have: the online flag, the game's string allocator, the stock unlock's insert of
 // an owned row (its call site and the routine).
 struct Staging3 { const Build* b; uint32_t online, alloc, ownSite; const char* hOwnSite; uint32_t insert; };
@@ -213,6 +229,7 @@ const Staging3 kStaging3[] = {
     { &k2d4d, 0x15E98, 0x1CC2B00, 0xD5E81A, "498d8d50100100e8eacbfbff", 0xD1B410 },
     { &kA6b0, 0x16058, 0x1CE5A00, 0xD6E09A, "498d8d70110100e8aacefbff", 0xD2AF50 },
     { &kB6b1, 0x160F8, 0x1CFCE40, 0xD79A9A, "498d8db0110100e8aacffbff", 0xD36A50 },
+    { &kN8bc, 0x163B8, 0x1CFA9F0, 0xD54E7A, "498d8d70140100e80a1bfbff", 0xD06990 },
 };
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
@@ -226,7 +243,13 @@ bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva ar
     return true;
 }
 
-uint64_t Count(uintptr_t s) { uintptr_t b = At<uintptr_t>(s + B->mach), e = At<uintptr_t>(s + B->mach + 8); return b && e > b ? (e - b) / 8 : 0; }
+// a list's end: {begin, end}, or {data, count, capacity} (public 8bc760ee0dcf: the machines, the state and owner bytes)
+template <class T> T* VEnd(uintptr_t at, T* b) {
+    if (!ml::SiteCountList()) return At<T*>(at + 8);
+    const uint64_t n = At<uint64_t>(at + 8);
+    return b && n <= 0x100000 ? b + n : b;
+}
+uint64_t Count(uintptr_t s) { uintptr_t* b = At<uintptr_t*>(s + B->mach); uintptr_t* e = VEnd(s + B->mach, b); return b && e > b ? (uint64_t)(e - b) : 0; }
 uintptr_t Mach(uintptr_t s, uint64_t n) { return n < Count(s) ? At<uintptr_t>(At<uintptr_t>(s + B->mach) + n * 8) : 0; }
 std::string Name(uintptr_t m) {
     GStr g = At<GStr>(m + 8);
@@ -560,7 +583,7 @@ uint64_t FindOwned(uintptr_t s, const char* row) {
         std::string nm = Name(m);
         if (S3Of(B)) {
             auto ow=At<uint8_t*>(s+B->owner);
-            if (!ow || At<uint8_t*>(s+B->owner+8) <= ow+i ||
+            if (!ow || VEnd(s+B->owner, ow) <= ow+i ||
                 (ow[i] && ow[i]!=At<int>(s+B->player)+1)) continue;
         }
         if (nm == d) return i;
@@ -840,7 +863,7 @@ bool RegisterLocal(uintptr_t s, const char* row) {
     const int i = FindMine(s, player, &g);
     if (i < 0 || uint64_t(i) >= Count(s) || !Mach(s, i)) return false;
     auto st = At<uint8_t*>(s+B->state), ow = At<uint8_t*>(s+B->owner);
-    if (!st || !ow || At<uint8_t*>(s+B->state+8)-st <= i || At<uint8_t*>(s+B->owner+8)-ow <= i ||
+    if (!st || !ow || VEnd(s+B->state, st)-st <= i || VEnd(s+B->owner, ow)-ow <= i ||
         st[i]!=2 || ow[i]!=player+1) return false;
     const char* found = LocalModRow(s, Name(Mach(s, i)));
     if (!found || strcmp(found,row)) return false;
@@ -882,8 +905,8 @@ bool Unown(uintptr_t s, const char* row) {
 bool Claim(uintptr_t s, uint64_t i) {
     if (GuestSkips(s, "claiming a machine")) return false;
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = VEnd(s + B->state, st);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = VEnd(s + B->owner, ow);
     if (!st || !ow || ste < st || owe < ow || i >= (uint64_t)(ste - st) || i >= (uint64_t)(owe - ow) || player < 0 || player > 250) {
         Log("kit: machine %llu (%s) not claimed: state bytes %lld, owner bytes %lld, player %d", (unsigned long long)i,
             Name(Mach(s, i)).c_str(), st ? (long long)(ste - st) : -1, ow ? (long long)(owe - ow) : -1, player);
@@ -921,8 +944,8 @@ void SweepBody(uintptr_t s) {
     g_sweepAt = t;
     if (!net::IsHost(s)) return;                          // the host's game keeps who owns what
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = VEnd(s + B->state, st);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = VEnd(s + B->owner, ow);
     if (!st || !ow || ste < st || owe < ow || player < 0 || player > 250) return;
     const uint64_t c = std::min<uint64_t>(Count(s), (uint64_t)std::min(ste - st, owe - ow));
     for (uint64_t i = 0; i < c; i++) if (st[i] == 2 && ow[i] == (uint8_t)(player + 1) && Mach(s, i)) Claim(s, i);
@@ -930,8 +953,8 @@ void SweepBody(uintptr_t s) {
 // what the game's ownership bytes say, for a send-back that found none of yours (and the "owners" test verb)
 void OwnersLog(uintptr_t s, uint64_t k, const char* row) {
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = VEnd(s + B->state, st);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = VEnd(s + B->owner, ow);
     long long ns = st ? (long long)(ste - st) : -1, no = ow ? (long long)(owe - ow) : -1;
     Log("kit: owners for %s: player %d, %llu machines, state bytes %lld, owner bytes %lld, machine %lld", row ? row : "-",
         player, (unsigned long long)Count(s), ns, no, k == UINT64_MAX ? -1LL : (long long)k);

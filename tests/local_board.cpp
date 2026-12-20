@@ -3,7 +3,7 @@
 #include <set>
 
 namespace cfg {bool ModderMode(){return false;}}
-namespace ml {int PosSlot(){return 30;}}
+namespace ml {int PosSlot(){return 30;} bool SiteCountList(){return false;}}
 namespace net {
 int Simulator(uintptr_t,uint64_t){return 0;}
 bool SimulatedHere(uintptr_t,uint64_t){return true;}

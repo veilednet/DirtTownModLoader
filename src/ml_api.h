@@ -27,6 +27,8 @@ int PosSlot();
 // first figure's number (Controlled, PlayerPos). The kit build's are the default; known = false on a build the
 // loader has no figures for (Controlled and PlayerPos then answer 0).
 void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers);
+void SetSiteCountList(bool on);                          // the machine list is {data, count, capacity}
+bool SiteCountList();                                    // the site's lists are {data, count, capacity} on this build
 
 // the site's machine list (the inspector): count, the n-th machine (0 past the end), any machine's position
 int MachineCount(std::uintptr_t site);

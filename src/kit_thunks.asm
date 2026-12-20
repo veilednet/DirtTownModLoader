@@ -11,6 +11,7 @@ EXTERN g_spawnerOpen:BYTE       ; the spawner sheet is out (kit_spawner.cpp)
 PUBLIC KitItemSpyThunk, g_kitItemOrig, g_kitHudNext, g_kitLateNext, g_kitMouseNext
 PUBLIC KitHudThunkR15, KitHudLateThunkR15, KitMouseThunkBl, KitLightSprings, g_kitLightSprings
 PUBLIC KitHudThunkRdi, KitHudLateThunkRdi, KitHudThunkR12, KitHudLateThunkR12
+PUBLIC KitHudThunkR14, KitHudLateThunkR14
 
 .data
 g_kitHudNext    dq 0            ; what the main loop's HUD call called before
@@ -131,6 +132,31 @@ KitHudLateThunkR12 PROC
     add     rsp, 38h
     ret
 KitHudLateThunkR12 ENDP
+
+; public 8bc760ee0dcf: the main loop keeps the site in r14
+KitHudThunkR14 PROC
+    sub     rsp, 48h
+    mov     rax, qword ptr [rsp+48h+28h]
+    mov     qword ptr [rsp+20h], rax
+    call    qword ptr [g_kitHudNext]
+    mov     qword ptr [rsp+38h], rax
+    mov     rcx, r14
+    call    KitSpawnerFrame
+    mov     rax, qword ptr [rsp+38h]
+    add     rsp, 48h
+    ret
+KitHudThunkR14 ENDP
+
+KitHudLateThunkR14 PROC
+    sub     rsp, 38h
+    call    qword ptr [g_kitLateNext]
+    mov     qword ptr [rsp+28h], rax
+    mov     rcx, r14
+    call    KitHudLate
+    mov     rax, qword ptr [rsp+28h]
+    add     rsp, 38h
+    ret
+KitHudLateThunkR14 ENDP
 
 ; staging (light) hook: bl = 0 frees the mouse for the UI while a code mod's window or the spawner sheet is out
 KitMouseThunkBl PROC
