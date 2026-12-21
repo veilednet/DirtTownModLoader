@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.1
+
+- The F10 menu is on by default again. A clean install needs no settings change.
+- An existing `mod_loader.ini` is left alone. If the main menu says "F10 menu off", set `spawner = true` in it and restart. Versions 4.0.0 to 4.1.0 wrote `spawner = false` there on a clean install.
+- Same game builds as 4.1.0.
+
 ## 4.1.0
 
 - Added `8bc760ee0dcf` (Steam 27535554), public since December 20 and staging3 since December 19. The earlier builds stay supported, with SDK v5.

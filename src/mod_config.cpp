@@ -44,8 +44,8 @@ const char* const kKeyHelp =
 
 std::vector<FileDef> g_files = {
     { "mod_loader", "Mod loader settings", {
-        { "spawner", "false", "Enable the optional machine menu. Restart after changing this." },
-        { "spawner menu", "F10", "Key for the spawner when enabled." },
+        { "spawner", "true", "The F10 machine menu. Set false to turn it off. Restart after changing this." },
+        { "spawner menu", "F10", "Key for the machine menu." },
         { "extended luau", "false", "Allow extra world and terrain APIs for trusted scripts. Ordinary machines do not need this. Restart required." },
         { "modder mode", "false", "Enable the inspector and developer tools. Restart required." },
         { "inspector key", "Ctrl+F6", "Inspector shortcut in modder mode." },
@@ -230,7 +230,7 @@ void Init(const wchar_t* gameDir, LogFn log) {
         if (!fs::exists(p, ec)) {
             FILE* f = _wfopen(p.c_str(), L"wb");
             if (!f) { Log("mod_configs: cannot write %s.ini", d.file.c_str()); continue; }
-            if (d.file == "mod_loader") fprintf(f, "# Dirt Town Mod Loader 4\n# Optional tools. Leave these off for ordinary mods.\n");
+            if (d.file == "mod_loader") fprintf(f, "# Dirt Town Mod Loader 4\n# Restart the game after changing features.\n");
             else fprintf(f, "# %s\n%s", d.title.c_str(), AnyKey(d) ? kKeyHelp : "# Change a value and save.\n");
             for (auto& e : d.entries) {
                 std::string v = e.def;
@@ -251,8 +251,7 @@ void Init(const wchar_t* gameDir, LogFn log) {
             fprintf(f, "\n# Dirt Town Mod Loader 4 - restart after changing features.\n"
                        "# Ignore older notes on version trials, machine limits and tailgate controls.\n"
                        "# Pinned mods wait for a compatible build. Hot reload requires modder mode.\n");
-        for (auto* e : missing)                           // the spawner as ReadOptions decided it (a 3.x file keeps F10)
-            WriteEntry(f, *e, d.file == "mod_loader" && e->name == "spawner" && options.spawner ? "true" : e->def.c_str());
+        for (auto* e : missing) WriteEntry(f, *e, e->def.c_str());
         fclose(f);
         Log("mod_configs: added %zu new setting(s) to %s.ini", missing.size(), d.file.c_str());
     }
@@ -389,8 +388,8 @@ void ReadOptions(const fs::path& game) {
         return v == "true" || v == "yes" || v == "on" || v == "1";
     };
     options = {};
-    // 3.x always had F10 and no "spawner" line: an upgrade keeps it. Only a clean install starts with it off.
-    options.spawner = values.count("spawner") ? on("spawner") : values.count("spawner menu") != 0;
+    // F10 is on unless the file says otherwise (4.0.0 to 4.1.0 wrote "spawner = false" on a clean install).
+    options.spawner = !values.count("spawner") || on("spawner");
     options.luau = on("extended luau");
     options.developer = on("modder mode");
     if (options.developer) options.testMod = Low(values["test mod"]);

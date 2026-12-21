@@ -31,6 +31,12 @@ def suite(root):
         assert hashfile(root/"version.dll")==hashfile(build/"version.dll")
         return log
     log = run()
+    assert "spawner on" in log and "extended Luau off" in log and "developer tools off" in log, log
+    assert "Unsupported build abc123def456" in log and not (mods/"modloader_notices.txt").exists(), log
+    assert "spawner = true" in ini.read_text() and "extended luau = false" in ini.read_text()
+    print("PASS clean install has F10 on, quiet on an unknown game")
+    put(ini, ini.read_text().replace("spawner = true", "spawner = false"))
+    log = run()
     assert "Gameplay integration inactive" in log and "spawner off" in log and "extended Luau off" in log
     assert "abc123def456" in log, log
     assert "spawner = false" in ini.read_text() and "strict game versions" not in ini.read_text()
@@ -158,7 +164,7 @@ def suite(root):
     assert "spawner on, extended Luau on" in log and "API found and checked" not in log
     print("PASS developer opt-in, SDK v5, unsupported build fallback")
     if "--local-packages" in sys.argv:
-        put(ini,"")
+        put(ini,"spawner = false\n")
         (root/"check-sdk").unlink()
         (mods/"other").rename(mods/"_other")
         game = loader.parents[1]

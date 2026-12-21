@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
     (root/'profile/Dirt Town/123/sites').mkdir()
     (root/'mod_configs').mkdir()
     # A fixture declares SDK events without loading third-party code.
-    for name,options in [('core',''),('spawner','spawner = true'),('script','extended luau = true'),('dev','modder mode = true'),('all','spawner = true\nextended luau = true\nmodder mode = true'),('data','')]:
+    for name,options in [('default',''),('core','spawner = false'),('spawner','spawner = true'),('script','spawner = false\nextended luau = true'),('dev','spawner = false\nmodder mode = true'),('all','spawner = true\nextended luau = true\nmodder mode = true'),('data','spawner = false')]:
         (root/'mod_configs/mod_loader.ini').write_text(options)
         if name == 'all':
             example=root/'mods/events'
@@ -39,17 +39,17 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
             assert any(line.startswith('game: Dirt Town ') and args.expect in line.split(',')[0].split()
                        for line in log.splitlines()), log[:400]
         assert 'on screen: "Mod Loader ' in log and 'no loader line' not in log, log
-        assert ('F10 menu off' in log)==(name not in ('spawner','all')), log
+        assert ('F10 menu off' in log)==(name not in ('default','spawner','all')), log
         if name in ('core','data'):
             assert 'Gameplay integration inactive' in log and 'kit: game ' not in log
             if name == 'data':
                 assert 'file reader hooked' in log and 'mass = 180' in (root/'mods/.cache/machines/dirtbike.toml').read_text()
         else:
             assert 'Unsupported build' not in log and 'kit: game ' in log
-            assert ('spawner: on' in log)==(name in ('spawner','all'))
+            assert ('spawner: on' in log)==(name in ('default','spawner','all'))
             assert ('API found and checked' in log)==(name in ('script','all'))
 
-            if name in ('spawner','all'):
+            if name in ('default','spawner','all'):
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
                 if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
                     assert 'delivery prices: yes' in log and 'not what was expected' not in log, log

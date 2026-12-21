@@ -18,7 +18,7 @@ Back up profiles, settings and the previous DLL with the game closed. Follow [in
 | --- | --- |
 | A standard vehicle | You can install its inner official folder directly in the game's MODS location. Use one installation method |
 | A ZIP with `official/` | Matching payloads are staged for the game. Outer plugin DLLs are ignored. Split optional extras into a separate package |
-| F10 | It stays on. The loader adds `spawner = true` to a 3.x settings file. Set it to `false` to turn it off. |
+| F10 | It stays on, and since 4.1.1 it is on for a clean install too. The loader adds `spawner = true` to a 3.x settings file. Set it to `false` to turn it off. |
 | Extra script libraries | Set `extended luau = true` only for trusted scripts. Guard all optional API calls |
 | Inspector or hot reload | Enable modder mode. Hot reload also needs its own switch |
 | A pinned mod from a different build | Wait for a compatible version. Players no longer enter a group trial |

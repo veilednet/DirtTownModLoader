@@ -1,6 +1,7 @@
-Dirt Town Mod Loader 4.1.0 | Windows x64
+Dirt Town Mod Loader 4.1.1 | Windows x64
 
-This release adds public and staging3 build 8bc760ee0dcf (Steam 27535554).
+This release has the F10 menu on by default and supports public and
+staging3 build 8bc760ee0dcf (Steam 27535554).
 It retains staging3 build 6b14b4017d86 (Steam 27489676) and the earlier
 public build 25c710534b58 (Steam 27366926).
 It also supports staging2 build 3c3449b46d64 (Steam 27345207).
@@ -26,10 +27,11 @@ Install or upgrade
 
 The main menu shows "Mod Loader active" when it runs.
 
-Turn on the F10 menu
-F10 is off on a clean install, and the main menu line says so. Open
-mod_configs/mod_loader.ini, set spawner = true, save and restart. Then
-press F10 in a site.
+The F10 menu
+Press F10 in a site. It is on by default. If the main menu line says
+"F10 menu off", your settings file still has it off: versions 4.0.0 to
+4.1.0 wrote that on a clean install. Open mod_configs/mod_loader.ini, set
+spawner = true, save and restart. Set it to false to turn F10 off.
 
 Linux and Steam Deck (Proton)
 Proton uses its own version.dll unless told otherwise. In Steam, open the
@@ -39,8 +41,8 @@ game's Properties > Launch Options and enter
 
 Coming from 3.x
 Your settings stay in mod_configs and F10 stays on. Extended Luau now
-starts off, and on a clean install F10 does too. To change either, edit
-the line in mod_configs/mod_loader.ini and restart.
+starts off. To change either, edit the line in mod_configs/mod_loader.ini
+and restart.
 
     spawner = true
     extended luau = true
