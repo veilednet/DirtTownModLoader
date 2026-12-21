@@ -4,10 +4,14 @@ Use the build ID visible in the menu or the first lines of `mods/modloader.log`.
 
 | Recognized build IDs | Machine format |
 | --- | --- |
-| `6b14b4017d86`, `a6b08be93651`, `2d4db417ddf2`, `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
+| `8bc760ee0dcf`, `6b14b4017d86`, `a6b08be93651`, `2d4db417ddf2`, `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
 | `6567e33bb70c`, `d688fe6ae923` | 1 |
 
 4.0.1 adds Dirt Town 0.2.0 public `25c710534b58` (Steam 27366926). It retains `3c3449b46d64` (Steam 27345207), which shipped on staging2 and then public. All seven Windows executables passed isolated startup checks. These checks do not exercise gameplay or multiplayer. Machine fields can differ even within a format.
+
+4.1.0 adds `8bc760ee0dcf` (Steam 27535554), staging3 since December 19 and public since December 20. Cab Screen, Diesel Smoke and Dirt Town Trainer need their own update for it and stay off until then.
+
+On `8bc760ee0dcf` the lists in the site (machines, owners, simulators, jobs) are a pointer and a count. Before they were a pointer and an end. A native plugin that reads them itself must change with it. `MachineCount` and `MachineAt` in the SDK work on every supported build.
 
 4.0.6 adds staging3 `6b14b4017d86` (Steam 27489676, December 17). On it use Cab Screen 2.5.0, Diesel Smoke 2.1.8 and Dirt Town Trainer 1.6.0. 4.0.4 adds staging3 `a6b08be93651` (Steam 27427751, December 15). On it use Cab Screen 2.4.3, Diesel Smoke 2.1.7 and Dirt Town Trainer 1.5.9. On the earlier staging3 `2d4db417ddf2` Cab Screen 2.4.2 and Trainer 1.5.8 or later work. Omit `origin` on the root body, even when all three coordinates are zero. Child bodies can still have a local origin.
 

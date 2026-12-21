@@ -31,4 +31,6 @@ const std::vector<std::string>& EventMods();
 std::string ModName(const std::filesystem::path& dir);
 // plugins: names of the mods with native code, for the message on an unknown build.
 bool PatchGame(LogFn log, const std::vector<std::string>& plugins);
+// Only the main menu line, for a start with no runtime services.
+void MenuNote(LogFn log);
 }

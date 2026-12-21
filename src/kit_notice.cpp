@@ -7,6 +7,7 @@
 // they ask ModLoaderNoticeBottom() (exported by version.dll) where to start; the trainer does.
 #include "kit_notice.h"
 #include "mod_dirs.h"
+#include "mod_config.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <windows.h>
@@ -83,8 +84,9 @@ bool kit::notice::Init(std::uint8_t* ib, LogFn log) {
     g_loadedAt = GetTickCount64();
     int n = mods::Count();
     const char* v = mods::LoaderVersion();
-    snprintf(g_top, sizeof g_top, "Mod Loader %s loaded \xC2\xB7 %d mod%s", v, n, n == 1 ? "" : "s");
-    snprintf(g_foot, sizeof g_foot, "Mod Loader active \xC2\xB7 v%s \xC2\xB7 %d mod%s installed", v, n, n == 1 ? "" : "s");
+    const char* off = cfg::Features().spawner ? "" : " \xC2\xB7 F10 menu off";
+    snprintf(g_top, sizeof g_top, "Mod Loader %s loaded \xC2\xB7 %d mod%s%s", v, n, n == 1 ? "" : "s", off);
+    snprintf(g_foot, sizeof g_foot, "Mod Loader active \xC2\xB7 v%s \xC2\xB7 %d mod%s installed%s", v, n, n == 1 ? "" : "s", off);
     Log("kit: on screen: \"%s\" at the top when the main menu shows, \"%s\" at its foot", g_top, g_foot);
     return true;
 }

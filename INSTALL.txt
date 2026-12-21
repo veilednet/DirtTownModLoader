@@ -1,7 +1,8 @@
-Dirt Town Mod Loader 4.0.6 | Windows x64
+Dirt Town Mod Loader 4.1.0 | Windows x64
 
-This release adds staging3 build 6b14b4017d86 (Steam 27489676).
-It retains public build 25c710534b58 (Steam 27366926).
+This release adds public and staging3 build 8bc760ee0dcf (Steam 27535554).
+It retains staging3 build 6b14b4017d86 (Steam 27489676) and the earlier
+public build 25c710534b58 (Steam 27366926).
 It also supports staging2 build 3c3449b46d64 (Steam 27345207).
 Native plugins that depend on a specific game build need their own updates.
 Use the game for Workshop items, native dependencies and host-provided
@@ -22,6 +23,19 @@ Install or upgrade
 4. Put loader mods in the mods folder next to dirttown.exe. Use the ZIP or
    the extracted mod folder, one copy only. Restart the game.
 5. Check mods/modloader.log for the startup plan and any skipped mods.
+
+The main menu shows "Mod Loader active" when it runs.
+
+Turn on the F10 menu
+F10 is off on a clean install, and the main menu line says so. Open
+mod_configs/mod_loader.ini, set spawner = true, save and restart. Then
+press F10 in a site.
+
+Linux and Steam Deck (Proton)
+Proton uses its own version.dll unless told otherwise. In Steam, open the
+game's Properties > Launch Options and enter
+
+    WINEDLLOVERRIDES="version=n,b" %command%
 
 Coming from 3.x
 Your settings stay in mod_configs and F10 stays on. Extended Luau now

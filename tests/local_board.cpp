@@ -28,6 +28,7 @@ void* catalog(void* out){
     span[0]=uintptr_t(rows);span[1]=4;return out;
 }
 }
+void OnFootOff(){FootMode=[](uintptr_t){return false;};}
 int main(){
     alignas(32) static uint8_t scene[0x20000],machine[0x2000];
     uintptr_t site=uintptr_t(scene),m=uintptr_t(machine);
@@ -54,5 +55,30 @@ int main(){
     name("truck");assert(!RegisterLocal(site,"truck"));
     assert(board.size()==3);
     puts("PASS staging3 local station ownership, duplicate, foreign, world, online and unknown rows");
+
+    // 8bc760ee0dcf: the lists are a pointer and a count, and a row can have several machines
+    static uint8_t two[2][0x2000];
+    memset(scene,0,sizeof scene);board.clear();
+    B=&k8bc7;
+    uintptr_t both[2]={uintptr_t(two[0]),uintptr_t(two[1])};
+    uint8_t st2[2]={2,2},ow2[2]={2,1};
+    auto counted=[&](unsigned off,const void* ptr,uint64_t n){memcpy(scene+off,&ptr,8);memcpy(scene+off+8,&n,8);memcpy(scene+off+16,&n,8);};
+    counted(B->mach,both,2);counted(B->state,st2,2);counted(B->owner,ow2,2);
+    static const GStr lowboy{"mod_lowboy",10};
+    for(auto& t:two){GStr g{"delivered_mod_lowboy",20};memcpy(t+8,&g,sizeof g);}
+    assert(Count(site)==2 && Mach(site,1)==both[1] && !Mach(site,2));
+    assert(!IsMineNow(site,0) && IsMineNow(site,1) && !IsMineNow(site,2));
+    int32_t seat=-1;memcpy(scene+B->seat,&seat,4);
+    OnFootOff();
+    RowOf=[](uintptr_t,uint64_t){return &lowboy;};
+    static int refused=-1;
+    SendCheck=[](uintptr_t,int,int i)->const char*{return i==refused?"it carries a load":nullptr;};
+    char why[128]="";
+    assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);            // the other player's is left alone
+    ow2[0]=1;refused=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);
+    ow2[1]=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==-1 && !strcmp(why,"it carries a load"));
+    assert(NearestOf(site,"mod_flatbed",why,sizeof why)==-1 && !strcmp(why,"none of yours is on the site"));
+    uint64_t wild=1u<<20;memcpy(scene+B->mach+8,&wild,8);assert(!Count(site));
+    puts("PASS counted lists, several of a kind, foreign and refused machines");
 }
 namespace ml { void Toast(const char*){} }

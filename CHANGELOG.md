@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.1.0
+
+- Added `8bc760ee0dcf` (Steam 27535554), public since December 20 and staging3 since December 19. The earlier builds stay supported, with SDK v5.
+- F10 follows the new delivery rules on this build. Every order brings one more machine, up to the game's 20 vehicles and trailers, at the game's price. The menu shows how many are on the site and what the next delivery costs.
+- The main menu always shows that the loader is running, and says so when the F10 menu is off. Before, a start without F10 or code mods showed nothing.
+- Send back and Remove take the nearest one of yours when you have several of a kind.
+- Machine, owner, simulator and job lists are read the way the new build stores them. Updated the station, HUD, camera, terrain, session and spawn bindings.
+- `dt_check.py` knows trailers (`[tow_eye]`), attachments with moving parts, the other new tables and `needs_build`. It no longer refuses captions as recovery point names, a grade hold with its own servo or an engine with a `run`, and no longer asks for a picture file.
+- Native plugins need their own update for `8bc760ee0dcf`: Cab Screen, Diesel Smoke and Dirt Town Trainer stay off there until then.
+
 ## 4.0.6
 
 - Added staging3 `6b14b4017d86` (Steam 27489676), the December 17 staging3 update. The earlier staging3 `a6b08be93651` and `2d4db417ddf2`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds stay supported, with SDK v5.

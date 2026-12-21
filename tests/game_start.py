@@ -38,6 +38,8 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
         if args.expect:
             assert any(line.startswith('game: Dirt Town ') and args.expect in line.split(',')[0].split()
                        for line in log.splitlines()), log[:400]
+        assert 'on screen: "Mod Loader ' in log and 'no loader line' not in log, log
+        assert ('F10 menu off' in log)==(name not in ('spawner','all')), log
         if name in ('core','data'):
             assert 'Gameplay integration inactive' in log and 'kit: game ' not in log
             if name == 'data':
@@ -49,6 +51,8 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
 
             if name in ('spawner','all'):
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
+                if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
+                    assert 'delivery prices: yes' in log and 'not what was expected' not in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
                 if 'Dirt Town 0.2.0 2d4db417ddf2' in log:
@@ -60,7 +64,10 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 if 'Dirt Town 0.2.0 6b14b4017d86' in log:
                     assert 'simulators site+0x15958, spawn beside game+0xD70B20' in log, log
                     assert 'get cell +0x9045B0, set cell +0x91DFF0, grid fields +0x0' in log, log
+                if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
+                    assert 'simulators site+0x15C18, spawn beside game+0xD52C60' in log, log
+                    assert 'get cell +0x8F9FB0, set cell +0x914620, grid fields +0x0' in log, log
             if name in ('dev','all'):
-                assert 'Developer footer unavailable' not in log, log
+                assert 'spawner' in log, log
             if name == 'all':
                 assert 'tick draw_item frame spawner cab_screen camera' in log, log

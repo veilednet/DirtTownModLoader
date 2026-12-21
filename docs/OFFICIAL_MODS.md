@@ -41,6 +41,19 @@ The loader selects matching payloads by format, stages them, verifies file hashe
 
 If the same destination already holds a manual install, that copy wins. A `.modloader` marker identifies managed copies. Edit the source package because edits in a managed copy may be replaced. A previous version and retired copies can remain in `.dt-loader` beside the profile's mods directory. Back these up before removing them. On the first run with no profile, restart after the game creates one.
 
+## Format 2 on 8bc760ee0dcf
+
+Public and staging3 `8bc760ee0dcf` (December 19 and 20) still read format 2 and add a lot to it. A mod that uses any of this is refused on older builds, so publish it as a preview until your players have the build.
+
+- **Trailers.** An item with `[tow_eye]` is towed by any hitch. It has no `[[seat]]` and no `[[track_pair]]`, stands on one axle line (one `[[axle]]` or one `[[bogie]]`) with `mount = "tyre"` on the root body, and may have `[wheels] brake_torque`. The station lists it under trailers. On the earlier staging3 build the table was `[drawbar]`. Rename it, and make its jack a body on a slider worked by a `[[ram]]` with `pump = "hand"` or `"outlets"`.
+- **Attachments with moving parts.** Beside `[hooks]` or `[s_pins]` an item can have several bodies, joints, rams, controls, values and a step script. Its rams name no `pump`, the carrier feeds them. It has no `select` control and no cab script.
+- **New rows.** `[coupler]`, `[catch]`, `[[plane]]`, `[[panel]]`, `[[value]]`, `[[belt]]`, `[[intake]]`, `[[shaker]]`, `[[jaw]]`, `[[hose]]`, `[hose_look]` and `[[loop_voice]]`.
+- **Previews.** PUBLISH PREVIEW puts up a second Workshop item that older builds leave inactive. The game writes `needs_build` itself. Leave it out of your own `mod.toml`.
+- **Pictures.** The game takes the picture of every item. It no longer uses a picture file from the mod.
+- **Several of a kind.** Players can have many of one machine. Do not look a machine up by its name and expect only one. The second is called `<id>_2`.
+
+`tools/dt_check.py` knows these rules.
+
 ## Format 2 on staging2
 
 Build `3c3449b46d64` adds a carrier's `[bracket]`, an attachment's `[hooks]`, an optional `[bucket]` and hydraulic audio in `[[ram_voice]]`. A bracket needs a driver's seat. A hooked attachment has one body. Use a ram voice or a bed voice on a machine, with only one of those two systems active. These are game features. The old loader catalog and bucket rows remain retired.

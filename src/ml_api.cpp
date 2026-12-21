@@ -186,11 +186,21 @@ float ApiNoticeBottom() { return ModLoaderNoticeBottom(); }
 // ---- the site
 template <class T> T At(std::uintptr_t a) { return *(const T*)a; }
 // the site's figures for this build (ml::SetSite): the kit build's by default
-struct SiteOffsets { bool known = true; bool light = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10; };
+struct SiteOffsets { bool known = true; bool light = false; bool counted = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10; };
 SiteOffsets g_site;
+}  // namespace
+bool ListsCounted() { return g_site.counted; }
+std::uint64_t ListOf(std::uintptr_t at, std::size_t itemSize, std::uintptr_t* first) {
+    const std::uintptr_t b = At<std::uintptr_t>(at), e = At<std::uintptr_t>(at + 8);
+    *first = b;
+    const std::uint64_t n = !b ? 0 : g_site.counted ? e : e < b ? 0 : (e - b) / itemSize;
+    return n > 4096 ? 0 : n;
+}
+namespace {
 std::uintptr_t MachineAt(std::uintptr_t s, std::int64_t n) {
-    std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
-    if (n < 0 || !b || e < b || (e - b) / 8 > 4096 || (std::uint64_t)n >= (e - b) / 8) return 0;
+    std::uintptr_t b = 0;
+    const std::uint64_t c = ListOf(s + g_site.machines, 8, &b);
+    if (n < 0 || (std::uint64_t)n >= c) return 0;
     return At<std::uintptr_t>(b + (std::uint64_t)n * 8);
 }
 std::uintptr_t ControlledImpl(std::uintptr_t s) { return MachineAt(s, At<int>(s + g_site.seat)); }
@@ -241,9 +251,8 @@ int ApiMachineName(std::uintptr_t m, char* out, int n) {
 int MachineCount(std::uintptr_t s) {
     if (!s || !g_site.known) return 0;
     __try {
-        std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
-        if (!b || e < b || (e - b) / 8 > 4096) return 0;
-        return (int)((e - b) / 8);
+        std::uintptr_t b = 0;
+        return (int)ListOf(s + g_site.machines, 8, &b);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 std::uintptr_t Machine(std::uintptr_t s, int n) {
@@ -424,9 +433,9 @@ void StartServices() {
 void EngineOn() { g_api.engine = 1; }
 void SetPosSlot(int slot) { g_posSlot = slot; }
 int PosSlot() { return g_posSlot; }
-void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers) {
+void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers, bool counted) {
     g_site.known = known; g_site.light = known;
-    g_site.machines = machines; g_site.seat = seat; g_site.player = player; g_site.walkers = walkers;
+    g_site.machines = machines; g_site.seat = seat; g_site.player = player; g_site.walkers = walkers; g_site.counted = counted;
 }
 
 void LoaderWrote(const void* at, std::size_t len) {

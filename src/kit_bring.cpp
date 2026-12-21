@@ -53,6 +53,7 @@ struct Build {
     const char *hFoot, *hRing, *hPut, *hSpawn, *hCentre, *hRot, *hFree, *hStation, *hBeside, *hFootMode, *hPlaceAt, *hGround;
     const char *hFindMine, *hSendCheck, *hSendBack, *hOwn, *hSetFind, *hUnlink, *hStrDtor, *hRoom, *hOwnSet, *hOwnCount;
     const char *hOrder, *hCatalog, *hCatStock;
+    bool counted = false;                                 // the site's lists: pointer and count (else pointer and end)
 };
 const Build kD688 = { "d688fe6ae923",
     0x15290, 0x1567C, 0x15734, 0x151C0, 0x16EBC, 0x11770, 0x12498, 0x15680, 0x1373C, 0x11788, 0x159D0, 0x159E8, 0xEF0,
@@ -205,7 +206,22 @@ const Build kB6b1 = { "6b14b4017d86",
     "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
     "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
     "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1 };
+// Public and staging3 27535554: the site's fields +0x2C0, its lists a pointer and a count, several of a kind allowed.
+const Build k8bc7 = { "8bc760ee0dcf",
+    0x15760, 0x15B5C, 0x15C14, 0x15690, 0x174BC, 0x11458, 0x125B0, 0x15B60, 0x138E0, 0x11470, 0x15EB0, 0x15EC8, 0x1190,
+    0xD4E440, 0xD4FBF0, 0xD5E420, 0x10AF850, 0x1BE01D0, 0x1BE02F0, 0x1CFA990, 0xD4FE60, 0xD503B0, 0xD5C8FF, 0xD5C934,
+    0xD14640, 0xFA56B0, 0xD19D00,
+    0xD57500, 0x109D710, 0x10BF8E0, 0xD54D70, 0xD01150, 0x1CECF50, 0x1CB3910, 0, 0, 0,
+    0, 0xD56C80, 0xD4A650, 0xD521B0,
+    0xD7A820, 0x5837E0, 0x583975,
+    "4157415641554154555756534881ec58", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec38", "56534883ec58c5f811742440488b0248", "4883ec78c5f811742450c5f8117c2460", "e9dbffffff9090909090909090909090", "4155415455575653488b81781c01004c",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b9605b0100027410", "4157415641554154555756534881ec68", "c5e057db448b81202c0000c5fa10a124",
+    "4157415641554154555756534883ec68", "534883ec3089d34589c14c3b89685701", "534883ec304c89c34989d08b91145c01",
+    "4157415641554154555756534881ec38", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecb8", "4157415641554154555756534881ec68", "41b840040000", true };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1, &k8bc7 };
 // What only the staging3 builds have: the online flag, the game's string allocator, the stock unlock's insert of
 // an owned row (its call site and the routine).
 struct Staging3 { const Build* b; uint32_t online, alloc, ownSite; const char* hOwnSite; uint32_t insert; };
@@ -213,7 +229,28 @@ const Staging3 kStaging3[] = {
     { &k2d4d, 0x15E98, 0x1CC2B00, 0xD5E81A, "498d8d50100100e8eacbfbff", 0xD1B410 },
     { &kA6b0, 0x16058, 0x1CE5A00, 0xD6E09A, "498d8d70110100e8aacefbff", 0xD2AF50 },
     { &kB6b1, 0x160F8, 0x1CFCE40, 0xD79A9A, "498d8db0110100e8aacffbff", 0xD36A50 },
+    { &k8bc7, 0x163B8, 0x1CFA9F0, 0xD54E7A, "498d8d70140100e80a1bfbff", 0xD06990 },
 };
+// Since 27535554 several of a kind may be out: at most 20 vehicles and trailers, each delivery paid. These are the
+// routines behind the game's own delivery beside the player (0x10BAC40), used from a seat in the same order.
+struct Several {
+    const Build* b;
+    uint32_t refuse; const char* hRefuse;                 // (site, player, row) -> why not, or null
+    uint32_t count; const char* hCount;                   // (site) -> its vehicles and trailers
+    uint32_t fee; const char* hFee;                       // (site, row) -> what the next delivery costs
+    uint32_t charge; const char* hCharge;                 // (site, fee, row) takes it from the account
+    uint32_t make; const char* hMake;                     // (site, row) -> the new machine's number, < 0 refused
+    uint32_t give; const char* hGive;                     // (site, machine, player) makes it the player's
+    uint32_t sendOne; const char* hSendOne;               // (site, machine, why) -> as the send-back by row
+    int max;
+};
+const Several kSeveral[] = {
+    { &k8bc7, 0xD52AD0, "4883ec384989c9498378080f742a4c89", 0xD52640, "555756534883ec484c8b896857010048",
+      0xD5A900, "4883ec5880b94007010000750980b9ba", 0xD5A9A0, "4883ec38c5f957c0c5f92fc1c5f910d1",
+      0x10B36F0, "415641554154555756534881ec100100", 0x109EEE0, "4157415641554154555756534881ecb8",
+      0x10BF3A0, "5756534883ec404989ca4189d34c89c3", 20 },
+};
+const Several* SevOf(const Build* b) { for (auto& s : kSeveral) if (s.b == b) return &s; return nullptr; }
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
@@ -226,7 +263,14 @@ bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva ar
     return true;
 }
 
-uint64_t Count(uintptr_t s) { uintptr_t b = At<uintptr_t>(s + B->mach), e = At<uintptr_t>(s + B->mach + 8); return b && e > b ? (e - b) / 8 : 0; }
+// a list in the site: how many items it has
+uint64_t Len(uintptr_t at, size_t size) {
+    const uintptr_t b = At<uintptr_t>(at), e = At<uintptr_t>(at + 8);
+    if (!b) return 0;
+    if (B->counted) return e <= 4096 ? e : 0;
+    return e > b ? (e - b) / size : 0;
+}
+uint64_t Count(uintptr_t s) { return Len(s + B->mach, 8); }
 uintptr_t Mach(uintptr_t s, uint64_t n) { return n < Count(s) ? At<uintptr_t>(At<uintptr_t>(s + B->mach) + n * 8) : 0; }
 std::string Name(uintptr_t m) {
     GStr g = At<GStr>(m + 8);
@@ -560,7 +604,7 @@ uint64_t FindOwned(uintptr_t s, const char* row) {
         std::string nm = Name(m);
         if (S3Of(B)) {
             auto ow=At<uint8_t*>(s+B->owner);
-            if (!ow || At<uint8_t*>(s+B->owner+8) <= ow+i ||
+            if (!ow || Len(s+B->owner, 1) <= i ||
                 (ow[i] && ow[i]!=At<int>(s+B->player)+1)) continue;
         }
         if (nm == d) return i;
@@ -840,7 +884,7 @@ bool RegisterLocal(uintptr_t s, const char* row) {
     const int i = FindMine(s, player, &g);
     if (i < 0 || uint64_t(i) >= Count(s) || !Mach(s, i)) return false;
     auto st = At<uint8_t*>(s+B->state), ow = At<uint8_t*>(s+B->owner);
-    if (!st || !ow || At<uint8_t*>(s+B->state+8)-st <= i || At<uint8_t*>(s+B->owner+8)-ow <= i ||
+    if (!st || !ow || Len(s+B->state,1) <= uint64_t(i) || Len(s+B->owner,1) <= uint64_t(i) ||
         st[i]!=2 || ow[i]!=player+1) return false;
     const char* found = LocalModRow(s, Name(Mach(s, i)));
     if (!found || strcmp(found,row)) return false;
@@ -882,8 +926,8 @@ bool Unown(uintptr_t s, const char* row) {
 bool Claim(uintptr_t s, uint64_t i) {
     if (GuestSkips(s, "claiming a machine")) return false;
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = st + Len(s + B->state, 1);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = ow + Len(s + B->owner, 1);
     if (!st || !ow || ste < st || owe < ow || i >= (uint64_t)(ste - st) || i >= (uint64_t)(owe - ow) || player < 0 || player > 250) {
         Log("kit: machine %llu (%s) not claimed: state bytes %lld, owner bytes %lld, player %d", (unsigned long long)i,
             Name(Mach(s, i)).c_str(), st ? (long long)(ste - st) : -1, ow ? (long long)(owe - ow) : -1, player);
@@ -921,8 +965,8 @@ void SweepBody(uintptr_t s) {
     g_sweepAt = t;
     if (!net::IsHost(s)) return;                          // the host's game keeps who owns what
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = st + Len(s + B->state, 1);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = ow + Len(s + B->owner, 1);
     if (!st || !ow || ste < st || owe < ow || player < 0 || player > 250) return;
     const uint64_t c = std::min<uint64_t>(Count(s), (uint64_t)std::min(ste - st, owe - ow));
     for (uint64_t i = 0; i < c; i++) if (st[i] == 2 && ow[i] == (uint8_t)(player + 1) && Mach(s, i)) Claim(s, i);
@@ -930,8 +974,8 @@ void SweepBody(uintptr_t s) {
 // what the game's ownership bytes say, for a send-back that found none of yours (and the "owners" test verb)
 void OwnersLog(uintptr_t s, uint64_t k, const char* row) {
     const int player = At<int>(s + B->player);
-    uint8_t *st = At<uint8_t*>(s + B->state), *ste = At<uint8_t*>(s + B->state + 8);
-    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = At<uint8_t*>(s + B->owner + 8);
+    uint8_t *st = At<uint8_t*>(s + B->state), *ste = st + Len(s + B->state, 1);
+    uint8_t *ow = At<uint8_t*>(s + B->owner), *owe = ow + Len(s + B->owner, 1);
     long long ns = st ? (long long)(ste - st) : -1, no = ow ? (long long)(owe - ow) : -1;
     Log("kit: owners for %s: player %d, %llu machines, state bytes %lld, owner bytes %lld, machine %lld", row ? row : "-",
         player, (unsigned long long)Count(s), ns, no, k == UINT64_MAX ? -1LL : (long long)k);
@@ -988,6 +1032,160 @@ bool RemoveBody(uintptr_t s, const char* row, char* out, size_t n) {
     Log("kit: %s is no longer yours (removed with the spawner)", row);
     return true;
 }
+// ---- several of a kind (kSeveral)
+using RefuseFn = const char* (*)(uintptr_t site, int player, const GStr* row);
+using VehiclesFn = int (*)(uintptr_t site);
+using FeeFn = double (*)(uintptr_t site, const GStr* row);
+using ChargeFn = void (*)(uintptr_t site, double fee, const GStr* row);
+using MakeFn = int (*)(uintptr_t site, const GStr* row);
+using GiveFn = void (*)(uintptr_t site, uint64_t machine, int player);
+using SendOneFn = int (*)(uintptr_t site, int machine, void* why);
+using RowOfFn = const GStr* (*)(uintptr_t site, uint64_t machine);
+RefuseFn Refuse = nullptr; VehiclesFn Vehicles = nullptr; FeeFn Fee = nullptr; ChargeFn Charge = nullptr;
+MakeFn Make = nullptr; GiveFn Give = nullptr; SendOneFn SendOne = nullptr; RowOfFn RowOf = nullptr;
+int g_maxVehicles = 0;
+bool SeveralOk() { return g_maxVehicles > 0; }
+void InitSeveral(const Build& b) {
+    g_maxVehicles = 0;
+    const Several* v = SevOf(&b);
+    if (!v) return;
+    if (!Is(v->refuse, v->hRefuse) || !Is(v->count, v->hCount) || !Is(v->fee, v->hFee) || !Is(v->charge, v->hCharge) ||
+        !Is(v->make, v->hMake) || !Is(v->give, v->hGive) || !Is(v->sendOne, v->hSendOne) ||
+        !Is(b.rowof, "5756534883ec204c8b81685701004989") || !StrDtor || !SendCheck) {
+        Log("kit: the game's paid deliveries are not what was expected");
+        return;
+    }
+    Refuse = (RefuseFn)(g_ib + v->refuse); Vehicles = (VehiclesFn)(g_ib + v->count); Fee = (FeeFn)(g_ib + v->fee);
+    Charge = (ChargeFn)(g_ib + v->charge); Make = (MakeFn)(g_ib + v->make); Give = (GiveFn)(g_ib + v->give);
+    SendOne = (SendOneFn)(g_ib + v->sendOne); RowOf = (RowOfFn)(g_ib + b.rowof);
+    g_maxVehicles = v->max;
+}
+// a string the game writes its reason in; its long text is the game's own allocation
+struct Reason {
+    NStr s{};
+    Reason() { s.p = s.buf; }
+    ~Reason() { if (s.p != s.buf && StrDtor) StrDtor((uintptr_t)&s); }
+    Reason(const Reason&) = delete; Reason& operator=(const Reason&) = delete;
+    void Get(char* out, size_t n, const char* other) const {
+        if (s.p && s.n && s.n < 400) snprintf(out, n, "%.*s", (int)s.n, s.p); else snprintf(out, n, "%s", other);
+    }
+};
+bool IsMineNow(uintptr_t s, uint64_t i) {                 // the owner byte: 0 the site's, else the player + 1
+    const auto ow = At<const uint8_t*>(s + B->owner);
+    return ow && i < Len(s + B->owner, 1) && ow[i] == uint8_t(At<int>(s + B->player) + 1);
+}
+// put down beside the forward station nearest you
+bool PutAtStation(uintptr_t s, uint64_t i, const Ref& ref) {
+    if (!Station || !Beside || NotMine(s, i)) return false;
+    alignas(32) double pos[4] = { ref.x, 0, ref.z, 0 };
+    const uintptr_t st = Station(s, pos, 0);
+    Footprint f; float x = 0, z = 0, yaw = 0;
+    if (!st || !GetFoot(s, i, f) || !Beside(s, st, &f, &x, &z, &yaw)) return false;
+    float p[3] = { x, z, yaw };
+    return Put(s, i, 0, p, 1);
+}
+// One more of a row, by the game's rules: 1 it is here (or asked of the host), -1 out says why not.
+int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n) {
+    const NStr r = [&] { NStr t{}; t.p = row; t.n = strlen(row); return t; }();
+    const GStr g{ row, strlen(row) };
+    Ref ref;
+    if (!GetRef(s, ref)) { snprintf(out, n, "nobody to bring it to"); return -1; }
+    if (station && Station) {
+        alignas(32) double at[4] = { ref.x, 0, ref.z, 0 };
+        if (!Station(s, at, 0)) { snprintf(out, n, "this site has no forward station (use Bring to me)"); return -1; }
+    }
+    const int player = At<int>(s + B->player);
+    const double fee = Fee(s, &g);
+    int k = -1;
+    if (!ref.seated) {
+        const uint32_t rva = net::SpawnBesideRva();
+        if (!rva) { snprintf(out, n, "the game's delivery was not found on this build"); return -1; }
+        Reason why;
+        k = ((NativeBesideFn)(g_ib + rva))(s, &r, &why.s, 0);
+        if (k == -2) { snprintf(out, n, "asked the host for it"); return 1; }
+        if (k < 0) { why.Get(out, n, "the game would not deliver it"); return -1; }
+    } else {
+        // from a seat the game only says "step out of the seat first": its own steps, put down beside your machine
+        if (net::Online(s)) { snprintf(out, n, "get out of the machine first"); return -1; }
+        if (const char* no = Refuse(s, player, &g)) { snprintf(out, n, "%s", no); return -1; }
+        k = Make(s, &g);
+        if (k < 0 || !Mach(s, k)) { snprintf(out, n, "this machine cannot be spawned"); return -1; }
+        float ox = 0, oz = 0;
+        const bool down = (station && PutAtStation(s, k, ref)) || PutNear(s, k, ref, ox, oz) || (!station && PutAtStation(s, k, ref));
+        Give(s, (uint64_t)k, player);
+        if (!down) {                                      // no ground for it: off the site again, nothing charged
+            SendOne(s, k, nullptr);
+            snprintf(out, n, "no flat, clear ground for it beside your machine");
+            return -1;
+        }
+        Charge(s, fee, &g);
+    }
+    bool there = station && ref.seated;
+    if (station && !ref.seated) there = Mach(s, k) && PutAtStation(s, k, ref);
+    char cost[32] = "";
+    if (fee > 0) snprintf(cost, sizeof cost, " \xC2\xB7 $%.0f", fee);
+    snprintf(out, n, "%s%s", !station ? "delivered beside you" : there ? "waiting at the station" : "no room at the station, beside you", cost);
+    Log("kit: %s delivered as machine %d (%s)%s, $%.2f, %d of %d vehicles", row, k, Mach(s, k) ? Name(Mach(s, k)).c_str() : "-",
+        station ? " to the station" : "", fee, Vehicles(s), g_maxVehicles);
+    return 1;
+}
+// yours of the row nearest you that the game would send back; -1 none (out: why)
+int NearestOf(uintptr_t s, const char* row, char* out, size_t n) {
+    Ref ref; const bool here = GetRef(s, ref);
+    const int player = At<int>(s + B->player);
+    int best = -1; double bestAt = 1e30; const char* no = nullptr; bool inIt = false;
+    for (uint64_t i = 0, c = Count(s); i < c; i++) {
+        const uintptr_t m = Mach(s, i);
+        if (!m) continue;
+        const GStr* r = RowOf(s, i);
+        if (!r || !r->p || r->n != strlen(row) || memcmp(r->p, row, r->n)) continue;
+        if (!IsMineNow(s, i)) continue;
+        if (here && ref.seated && ref.n == i) { inIt = true; continue; }
+        if (const char* w = SendCheck(s, player, (int)i)) { no = w; continue; }
+        alignas(32) double c4[4] = {};
+        const double d = here && SafeCentre(m, c4) ? std::hypot(c4[0] - ref.x, c4[2] - ref.z) : 1e29;
+        if (best < 0 || d < bestAt) { best = (int)i; bestAt = d; }
+    }
+    if (best < 0) snprintf(out, n, "%s", no ? no : inIt ? "get out of it first" : "none of yours is on the site");
+    return best;
+}
+bool SendNearest(uintptr_t s, const char* row, char* out, size_t n) {
+    const int i = NearestOf(s, row, out, n);
+    if (i < 0) return false;
+    const std::string nm = Name(Mach(s, i));
+    Reason why;
+    const int r = SendOne(s, i, &why.s);
+    if (r == -2) { snprintf(out, n, "asked the host to send it back"); return true; }
+    if (r < 0) { why.Get(out, n, "the game would not send it back"); return false; }
+    snprintf(out, n, "the nearest one is sent back");
+    Log("kit: %s (%s), machine %d, sent back", nm.c_str(), row, i);
+    return true;
+}
+// Remove: the nearest one goes back; the row leaves the board with your last one
+bool RemoveNearest(uintptr_t s, const char* row, char* out, size_t n) {
+    char why[128] = "", other[128];
+    const bool sent = SendNearest(s, row, why, sizeof why);
+    if (sent && !net::IsHost(s)) { snprintf(out, n, "%s", why); return true; }
+    if (NearestOf(s, row, other, sizeof other) >= 0 || (!sent && strcmp(why, "none of yours is on the site"))) {
+        snprintf(out, n, "%s", why); return sent;
+    }
+    const bool gone = SetFind && IsOwned(s, row) && Unown(s, row);
+    if (!sent && !gone) { snprintf(out, n, "none on the site and not yours"); return false; }
+    snprintf(out, n, sent ? "removed: off the site and no longer yours" : "no longer yours (off the board)");
+    return true;
+}
+bool LimitBody(uintptr_t s, int* count, int* max, double* fee) {
+    *count = Vehicles(s); *max = g_maxVehicles; *fee = 0;
+    const uint8_t* rows = nullptr; uint32_t stock = 0;
+    const uint32_t c = kit::bring::Catalog(&rows, &stock);
+    for (uint32_t k = 0; rows && k < c && k < stock; k++) {   // a dirt bike is free: the first row that costs something
+        const char* id = *(const char* const*)(rows + k * 0x20);
+        if (!id || *(const uint16_t*)(rows + k * 0x20 + 0x18) != 0x100) continue;
+        const GStr g{ id, strlen(id) };
+        if ((*fee = Fee(s, &g)) > 0) break;
+    }
+    return true;
+}
 // the display name of a catalog row ("compactor" -> "Single drum roller")
 std::string DisplayOf(const std::string& row) {
     const uint8_t* rows = nullptr; uint32_t stock = 0;
@@ -1014,10 +1212,20 @@ void RemoveCheckBody(uintptr_t s) {
 }
 }  // namespace kbr
 
+bool kit::bring::Several() { return kbr::g_ok && kbr::SeveralOk(); }
+int kit::bring::Deliver(std::uintptr_t site, const char* row, bool station, char* out, std::size_t n) {
+    snprintf(out, n, "the delivery failed");
+    if (!Several() || !site || !row) return -1;
+    __try { return kbr::DeliverBody(site, row, station, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { kbr::Log("kit: the delivery of %s failed", row); return -1; }
+}
+bool kit::bring::Limit(std::uintptr_t site, int* count, int* max, double* fee) {
+    if (!Several() || !site) return false;
+    __try { return kbr::LimitBody(site, count, max, fee); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 bool kit::bring::SendBack(std::uintptr_t site, const char* row, char* out, std::size_t n) {
     snprintf(out, n, "send back is not available in this game build");
     if (!kbr::g_ok || !site || !row || !kbr::SendBackGame) return false;
-    __try { return kbr::SendBackBody(site, row, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(out, n, "send back failed"); return false; }
+    __try { return kbr::SeveralOk() ? kbr::SendNearest(site, row, out, n) : kbr::SendBackBody(site, row, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(out, n, "send back failed"); return false; }
 }
 
 int kit::bring::Restation(std::uintptr_t site, const char* row, const char* cls, int kind, char* out, std::size_t n) {
@@ -1055,7 +1263,7 @@ bool kit::bring::Owned(std::uintptr_t site, const char* row) {
 bool kit::bring::Remove(std::uintptr_t site, const char* row, char* out, std::size_t n) {
     snprintf(out, n, "remove is not available in this game build");
     if (!kbr::g_ok || !site || !row || !kbr::SendBackGame || !kbr::OwnGame) return false;
-    __try { return kbr::RemoveBody(site, row, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(out, n, "remove failed"); return false; }
+    __try { return kbr::SeveralOk() ? kbr::RemoveNearest(site, row, out, n) : kbr::RemoveBody(site, row, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(out, n, "remove failed"); return false; }
 }
 std::uint64_t kit::bring::Machines(std::uintptr_t site) {
     if (!kbr::g_ok || !site) return UINT64_MAX;
@@ -1124,6 +1332,7 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
         if (SetFind && FindMine && Is(s3->ownSite, s3->hOwnSite) &&
             Is(s3->insert,"4157415641554154555756534883ec28488b7110"))
             InsertLocal = reinterpret_cast<InsertRow>(ib+s3->insert);
+    InitSeveral(b);
     Room = Is(b.room, b.hRoom) ? (RoomFn)(ib + b.room) : nullptr;
     // the routines must be what this was written against
     bool ok = Is(b.foot, b.hFoot) && Is(b.ring, b.hRing) && Is(b.put, b.hPut) && Is(b.spawn, b.hSpawn) &&
@@ -1172,6 +1381,10 @@ bool kit::bring::InitLight(std::uint8_t* ib, const char* id, LogFn log) {
     kbr::Log("kit: the spawner's bring, send back and remove on game %s: %s (order %s, catalog %s with %u stock rows, send back %s, owned list %s)",
              id, ok ? "on" : "OFF", kbr::GameOrder ? "yes" : "no", kbr::CatalogGame ? "yes" : "no", kbr::g_catStock,
              kbr::SendBackGame ? "yes" : "no", kbr::OwnGame ? "yes" : "no");
+    if (kbr::SevOf(bd)) {
+        kbr::Log("kit: several of a kind, the game's limit and delivery prices: %s", kbr::SeveralOk() ? "yes" : "NO, the spawner stays off");
+        ok = ok && kbr::SeveralOk();                      // never fall back to free copies past the game's limit
+    }
     return ok && kbr::GameOrder && kbr::CatalogGame;
 }
 bool kit::bring::Order(std::uintptr_t site, const char* row, std::uint32_t flags) {

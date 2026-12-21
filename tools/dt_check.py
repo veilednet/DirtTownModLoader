@@ -45,7 +45,16 @@ ITEM_TABLES = {
     "screen": (True, 1), "light_bar": (True, 16), "engine_voice": (True, 1), "pump_voice": (True, 1),
     "track_voice": (True, 1), "klonk": (True, 1), "horn": (True, 1), "bed_voice": (True, 1),
     "jolt_voice": (True, 1), "drive_voice": (True, 1),
+    "plane": (True, 4), "coupler": (False, 1), "s_pins": (False, 1), "tow_eye": (False, 1), "catch": (False, 1),
+    "panel": (True, 4), "belt": (True, 2), "intake": (True, 4), "shaker": (True, 4), "jaw": (True, 1),
+    "value": (True, None), "hose": (True, 64), "hose_look": (False, 1), "loop_voice": (True, 4),
 }
+# known to game build 8bc760ee0dcf (December 19-20, 2026); an older one may refuse them
+NEW_TABLES = {"plane", "coupler", "s_pins", "tow_eye", "catch", "panel", "belt", "intake", "shaker", "jaw", "value",
+              "hose", "hose_look", "loop_voice"}
+# all an attachment ([hooks] or [s_pins]) may have beside its hooks
+ATTACHMENT_TABLES = {"name", "hooks", "s_pins", "body", "joint", "ram", "control", "value", "scripts", "model", "bucket",
+                     "catch", "recovery"}
 UNIT_ROWS = ["ram", "track_pair", "seat", "control", "filter", "engine", "pump", "hydrostatic_drive", "wheel_drive", "road_drive",
              "grade_hold", "hitch", "container", "tailgate", "steer", "roll_spring"]
 # inputs that take a signal "<unit>.<output>" (or a number)
@@ -121,6 +130,9 @@ def check_item(folder, file, rep):
                 rep.err(f"{tag}: name: text of 1 to 64 bytes")
             continue
         if k not in ITEM_TABLES:
+            if k == "drawbar":
+                rep.err(f"{tag}: [drawbar] was replaced by [tow_eye]. Its jack is now a body on a slider [[joint]] worked by a [[ram]] with pump = \"hand\" or \"outlets\"")
+                continue
             rep.err(f"{tag}: unknown table '{k}'" + (" (format belongs in mod.toml)" if k == "format" else ""))
             continue
         arr, most = ITEM_TABLES[k]
@@ -132,6 +144,9 @@ def check_item(folder, file, rep):
             rep.err(f"{tag}: {len(v)} [[{k}]] rows, at most {most}")
     if "name" not in doc:
         rep.err(f"{tag}: name is missing")
+    fresh = sorted(NEW_TABLES.intersection(doc))
+    if fresh:
+        rep.warn(f"{tag}: {', '.join(fresh)}: made for game build 8bc760ee0dcf or newer, older builds may refuse the mod")
 
     rows = {k: (doc.get(k) if isinstance(doc.get(k), list) else []) for k, (a, _) in ITEM_TABLES.items() if a}
 
@@ -139,6 +154,7 @@ def check_item(folder, file, rep):
     for k, lst in rows.items():
         for i, r in enumerate(lst):
             if not isinstance(r, dict): continue
+            if k == "recovery": continue              # its name is a word in a caption, not an id
             if "name" in r: check_id(rep, f"{tag}: [[{k}]]", r["name"])
             elif k in UNIT_ROWS or k in ("body", "joint", "axle", "bogie"):
                 rep.err(f"{tag}: [[{k}]] #{i + 1} has no name")
@@ -191,11 +207,11 @@ def check_item(folder, file, rep):
                 axis_names[f"{jn}.{a['name']}"] = (kind, "hz" in a)
                 if "hz" in a and "damping" not in a:
                     rep.err(f"{tag}: '{jn}.{a['name']}' has hz and no damping")
-    slots += 2 * len(rows["bogie"]) + len(rows["road_drive"])
+    slots += 2 * len(rows["bogie"]) + len(rows["road_drive"]) + len(rows["value"])
     for b in bodies[1:]:
         if b not in children: rep.err(f"{tag}: [[body]] '{b}' is no [[joint]]'s child")
     if slots > 32:
-        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie, 1 a road drive): at most 32")
+        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie, 1 a road drive, 1 a value): at most 32")
 
     # signals
     def signal(row_kind, rn, key, v):
@@ -203,7 +219,8 @@ def check_item(folder, file, rep):
         if not isinstance(v, str) or "." not in v:
             return
         u = v.split(".", 1)[0]
-        if u not in units and u not in [n for n in names_of(joints)]:
+        extra = [n for k in ("value", "belt", "intake", "shaker", "jaw", "panel") for n in names_of(rows[k])]
+        if u not in units and u not in extra and u not in [n for n in names_of(joints)]:
             rep.err(f"{tag}: [[{row_kind}]] '{rn}' {key} = '{v}' names no unit")
     for k in UNIT_ROWS + ["lamp", "tell_tale", "light_bar"]:
         for r in rows.get(k, []):
@@ -216,14 +233,47 @@ def check_item(folder, file, rep):
     scripts = doc.get("scripts") if isinstance(doc.get("scripts"), dict) else {}
     if has("bracket") and not has("seat"):
         rep.err(f"{tag}: [bracket] needs a [[seat]]")
-    if has("hooks"):
-        if len(bodies) != 1:
-            rep.err(f"{tag}: a [hooks] attachment needs exactly one [[body]]")
-        for key in sorted(set(doc) - {"name", "hooks", "body", "model", "bucket", "recovery"}):
-            rep.err(f"{tag}: [hooks] cannot be combined with {key}")
+    if has("hooks") and has("s_pins"):
+        rep.err(f"{tag}: choose either [hooks] or [s_pins]")
+    attachment = "hooks" if has("hooks") else "s_pins" if has("s_pins") else None
+    if attachment:
+        if len(bodies) > 1:
+            rep.warn(f"{tag}: an attachment with bodies of its own needs game build 8bc760ee0dcf or newer")
+        for key in sorted(set(doc) - ATTACHMENT_TABLES):
+            rep.err(f"{tag}: [{attachment}] cannot be combined with {key}")
+        if "cab" in scripts:
+            rep.err(f"{tag}: an attachment has no seat, so no [scripts] cab")
+        for c in rows["control"]:
+            if isinstance(c, dict) and c.get("kind") == "select":
+                rep.err(f"{tag}: [[control]] '{c.get('name')}' kind = 'select' needs a seat, an attachment has none")
+    if has("tow_eye"):
+        if not has("axle"): rep.err(f"{tag}: [tow_eye] needs an [[axle]]")
+        for key in ("seat", "track_pair"):
+            if has(key): rep.err(f"{tag}: [tow_eye] cannot be combined with [[{key}]]")
+        for a in rows["axle"]:
+            if isinstance(a, dict) and a.get("mount", "strut") == "strut":
+                rep.err(f"{tag}: [[axle]] '{a.get('name')}': beside [tow_eye] an axle has mount = \"tyre\"")
+            if isinstance(a, dict) and bodies and a.get("body") != bodies[0]:
+                rep.err(f"{tag}: [[axle]] '{a.get('name')}': beside [tow_eye] an axle is on the root body")
+    else:
+        for r in rows["ram"]:
+            if isinstance(r, dict) and r.get("pump") == "outlets":
+                rep.err(f"{tag}: [[ram]] '{r.get('name')}' pump = 'outlets' needs [tow_eye]")
+        if isinstance(doc.get("wheels"), dict) and "brake_torque" in doc["wheels"]:
+            rep.err(f"{tag}: [wheels] brake_torque needs [tow_eye]")
+    if has("coupler"):
+        for k in ("bracket", "hitch"):
+            if has(k): rep.err(f"{tag}: choose either [coupler] or {k}")
+    if has("catch") and not attachment: rep.err(f"{tag}: [catch] needs [hooks] or [s_pins]")
+    if attachment:
+        for r in rows["ram"]:
+            if isinstance(r, dict) and "pump" in r:
+                rep.err(f"{tag}: [[ram]] '{r.get('name')}': an attachment's rams name no pump, its carrier's feeds them")
+    for k in ("belt", "intake", "shaker", "jaw", "value"):
+        if has(k) and "step" not in scripts: rep.err(f"{tag}: [[{k}]] needs a [scripts] step")
     if has("bucket"):
-        if not has("hooks"):
-            rep.err(f"{tag}: [bucket] needs [hooks]")
+        if not attachment:
+            rep.err(f"{tag}: [bucket] needs [hooks] or [s_pins]")
         interior = {"load_half_width", "floor_y", "back_z", "lip_z", "guard_back", "guard_front", "strike_lip"}
         bucket = doc["bucket"]
         if isinstance(bucket, dict) and interior.intersection(bucket) and not interior.issubset(bucket):
@@ -237,10 +287,14 @@ def check_item(folder, file, rep):
         if not has("engine"): rep.err(f"{tag}: a [[seat]] needs an [[engine]]")
         if not (has("track_pair") or has("wheel_drive") or has("road_drive")): rep.err(f"{tag}: a [[seat]] needs tracks, [[wheel_drive]] or [[road_drive]]")
     else:
-        if not has("hooks"):
-            rep.warn(f"{tag}: no [[seat]], check station availability in the game")
-        for k in ("engine", "hitch", "control"):
-            if has(k): rep.err(f"{tag}: [[{k}]] needs the seat")
+        if not attachment and not has("tow_eye"):
+            rep.warn(f"{tag}: no [[seat]], [hooks], [s_pins] or [tow_eye]: the station does not offer it")
+        for k in ("hitch", "winch", "horn", "coupler"):
+            if has(k): rep.err(f"{tag}: {k} needs the seat")
+        for e in rows["engine"]:
+            if isinstance(e, dict) and "run" not in e: rep.err(f"{tag}: an [[engine]] needs the seat or a run")
+        if has("control") and not has("panel") and not attachment:
+            rep.err(f"{tag}: [[control]] needs a [[seat]], [hooks], [s_pins] or a [[panel]]")
     if has("track_pair") and has("axle"): rep.err(f"{tag}: tracks and axles: a machine rolls on one or the other")
     if has("track_pair") and not has("hydrostatic_drive"): rep.err(f"{tag}: [[track_pair]] with no [[hydrostatic_drive]]")
     if sum(has(k) for k in ("road_drive","hydrostatic_drive","wheel_drive")) > 1:
@@ -282,7 +336,8 @@ def check_item(folder, file, rep):
                     rep.err(f"{tag}: [[bogie]] '{bg.get('name')}': its axles differ in {key}")
     if axles:
         lines = len([a for a in axles if a not in on_bogie]) + len(rows["bogie"])
-        if lines != 2: rep.err(f"{tag}: the axles stand on {lines} lines (each lone axle one, each bogie one): a machine on axles has exactly 2")
+        want = 1 if has("tow_eye") else 2
+        if lines != want: rep.err(f"{tag}: the axles stand on {lines} lines (each lone axle one, each bogie one): a {'towed ' if want == 1 else ''}machine on axles has exactly {want}")
     for st in rows["steer"]:
         if not isinstance(st, dict): continue
         j = st.get("joint")
@@ -307,7 +362,7 @@ def check_item(folder, file, rep):
         if rs.get("axle") not in axles: rep.err(f"{tag}: [[roll_spring]] '{rs.get('name')}' axle is no [[axle]]")
     for r in rows["ram"]:
         if not isinstance(r, dict): continue
-        if "ask" in r and "pump" not in r: rep.err(f"{tag}: [[ram]] '{r.get('name')}' has an ask and no pump")
+        if "ask" in r and "pump" not in r and not attachment: rep.err(f"{tag}: [[ram]] '{r.get('name')}' has an ask and no pump")
         if "revs" in r and not has("wheel_drive"): rep.err(f"{tag}: [[ram]] '{r.get('name')}' revs needs a [[wheel_drive]]")
         if isinstance(r.get("load"), dict) and r["load"].get("container") not in names_of(rows["container"]):
             rep.err(f"{tag}: [[ram]] '{r.get('name')}' load names no [[container]]")
@@ -322,7 +377,8 @@ def check_item(folder, file, rep):
             for a in j.get("axes") or []:
                 if isinstance(a, dict) and a.get("set") and "step" not in scripts:
                     rep.err(f"{tag}: '{j.get('name')}.{a.get('name')}' is set = true and there is no [scripts] step")
-    if has("grade_hold") and "step" not in scripts: rep.err(f"{tag}: [[grade_hold]] needs a [scripts] step")
+    servo = any(isinstance(g, dict) and "servo" in g for g in rows["grade_hold"])
+    if has("grade_hold") and not servo and "step" not in scripts: rep.err(f"{tag}: [[grade_hold]] needs a [scripts] step")
     if has("screen") and not has("grade_hold"): rep.err(f"{tag}: [[screen]] needs the [[grade_hold]]")
     if has("light_bar") and not has("screen"): rep.err(f"{tag}: [[light_bar]] needs the [[screen]]")
     if has("jolt_voice") and has("klonk"): rep.err(f"{tag}: a jolt voice and a klonk are never both on a machine")
@@ -344,7 +400,7 @@ def check_item(folder, file, rep):
         if isinstance(v, str) and v.lower().endswith(".wav"): wavs.add(v)
         elif isinstance(v, dict): [walk(x) for x in v.values()]
         elif isinstance(v, list): [walk(x) for x in v]
-    for k in ("engine_voice", "pump_voice", "track_voice", "klonk", "horn", "bed_voice", "jolt_voice", "drive_voice", "ram_voice"):
+    for k in ("engine_voice", "pump_voice", "track_voice", "klonk", "horn", "bed_voice", "jolt_voice", "drive_voice", "ram_voice", "loop_voice"):
         walk(doc.get(k))
     if len(wavs) > 64: rep.err(f"{tag}: the voice rows name {len(wavs)} WAV files: at most 64")
     for f in named + sorted(wavs):
@@ -366,8 +422,10 @@ def check_mod(folder):
     if os.path.isfile(man) and os.path.getsize(man) > 64 * 1024: rep.err("mod.toml: over 64 KB")
     doc = load_toml(man, rep)
     if doc is None: return rep
+    if "needs_build" in doc:
+        rep.err("mod.toml: remove needs_build, the game writes it when it publishes a preview")
     for k in doc:
-        if k not in ("format", "id", "name", "author", "version", "item", "requires"):
+        if k not in ("needs_build", "format", "id", "name", "author", "version", "item", "requires"):
             rep.err(f"mod.toml: unknown key '{k}'")
     fmt = doc.get("format")
     if fmt != 2: rep.err(f"mod.toml: format = {fmt}: this game reads 2" if fmt is not None else "mod.toml: format is missing")
@@ -416,8 +474,6 @@ def check_mod(folder):
         if not isinstance(f, str) or not f.endswith(".toml") or os.path.basename(f) != f or f.lower() in ("mod.toml", "workshop.toml", ".workshop.toml"):
             rep.err(f"mod.toml: item '{iid}' file = {f!r}: a plain name ending in .toml"); continue
         check_item(folder, f, rep)
-        if not os.path.isfile(os.path.join(folder, f"{iid}.jpg")):
-            rep.warn(f"no {iid}.jpg: the station shows no picture")
     for e in os.scandir(folder):
         if e.is_dir(): rep.warn(f"subfolder '{e.name}' is ignored by the game")
     return rep

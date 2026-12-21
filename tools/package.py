@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/v4"
-RELEASE = "4.0.6"
+RELEASE = "4.1.0"
 IMGUI = "third_party/imgui-1.92.9-docking"
 
 

@@ -6,8 +6,13 @@ where cl >nul 2>nul && exit /b 0
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" goto none
 set "VSDIR="
+rem A stable Visual Studio first: virus scanners flag builds made with a preview compiler more often.
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+if defined VSDIR goto found
 for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
 if not defined VSDIR goto none
+
+:found
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
 where cl >nul 2>nul && exit /b 0
 :none

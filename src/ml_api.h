@@ -26,7 +26,11 @@ int PosSlot();
 // where this build keeps the site's machine list, the driven machine's number, the local player's number and the
 // first figure's number (Controlled, PlayerPos). The kit build's are the default; known = false on a build the
 // loader has no figures for (Controlled and PlayerPos then answer 0).
-void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers);
+void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers, bool counted = false);
+// a list in the site at `at`: its first item and how many (0 when it makes no sense). The game kept pointer and end
+// until 6b14b4017d86, pointer and count since 8bc760ee0dcf. Not guarded: call inside __try
+bool ListsCounted();
+std::uint64_t ListOf(std::uintptr_t at, std::size_t itemSize, std::uintptr_t* first);
 
 // the site's machine list (the inspector): count, the n-th machine (0 past the end), any machine's position
 int MachineCount(std::uintptr_t site);

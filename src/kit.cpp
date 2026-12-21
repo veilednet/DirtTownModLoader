@@ -93,13 +93,14 @@ struct LightBuild {
     uint32_t springs, springCalls[2];                     // the site's springs, called twice a tick: tick
     uint32_t drawItem;                                    // the draw-item routine (its 0x71-byte body runs on the stub page)
     uint32_t hudSite, hudFn, lateSite, lateFn; const char* lateBefore;   // the main loop's HUD call and the call after it
-    int siteReg;                                          // where the main loop keeps the site: 0 r15, 1 rdi, 2 r12
+    int siteReg;                                          // where the main loop keeps the site: 0 r15, 1 rdi, 2 r12, 3 r14
     uint32_t mouseSite; const char* mouseBytes; int mouseLen;            // cmp <flag>, [rsp + x]: the mouse for the UI
     uint32_t cabCall, cabDraw, camCall, camFn, cabChk1, cabChk2;
     uint32_t footCall, footLea, addText;                  // the main menu's foot line (AddText) and its lea of the text
     kit::spawner::LightImGui imgui;
     uint32_t siteMachines, siteSeat, sitePlayer, siteWalkers;   // ml API: machine list, driven number, local player, first figure
     int posSlot;                                          // a machine's position in its vtable (0 = slot 22; checked per build with chk_posslot.py)
+    bool counted = false;                                 // the site's lists: pointer and count (else pointer and end)
 };
 static const LightBuild kLight[] = {
     { "d688fe6ae923", 32177152,
@@ -202,6 +203,16 @@ static const LightBuild kLight[] = {
       0x1351BFF, 0x1351B2C, 0x1918A30,
       { 0x22B6728, 0x1D24658, 0x1D24650, 0x22B67A0, 0x18A3D10, 0x18F5F4E },
       0x154A0, 0x1589C, 0x15954, 0x153D0, 30 },
+    // Public and staging3 27535554. The main loop keeps the site in r14, and the site's lists are a pointer and a count.
+    { "8bc760ee0dcf", 34397464,
+      0xD3DD70, { 0xFAC204, 0xFAED43 },
+      0x3F02E0,
+      0x97AAA4, 0x947150, 0x974646, 0xD486E0, "4c89f24c89e9", 3,
+      0x971330, "3a9c2450020000", 7,
+      0x939F16, 0x1284E30, 0x973FA7, 0x946BB0, 0x1284C8B, 0x1284D1D,
+      0x12E9AD4, 0x12E99FC, 0x18B8BB0,
+      { 0x22BA728, 0x1D25678, 0x1D25670, 0x22BA7A0, 0x1843E90, 0x18960CE },
+      0x15760, 0x15B5C, 0x15C14, 0x15690, 30, true },
 };
 
 
@@ -212,6 +223,8 @@ extern "C" void KitHudThunkRdi();
 extern "C" void KitHudLateThunkRdi();
 extern "C" void KitHudThunkR12();
 extern "C" void KitHudLateThunkR12();
+extern "C" void KitHudThunkR14();
+extern "C" void KitHudLateThunkR14();
 extern "C" void KitMouseThunkBl();
 extern "C" void KitLightSprings();
 extern "C" void KitLightTick(uintptr_t site) { ml::Tick(site); }
@@ -261,10 +274,10 @@ static bool PatchLight(const LightBuild& L) {
     if (imgui && Call5Is(L.hudSite, L.hudFn) && Call5Is(L.lateSite, L.lateFn) && BytesAre(L.lateSite - uint32_t(strlen(L.lateBefore) / 2), L.lateBefore) &&
         BytesAre(L.mouseSite, L.mouseBytes)) {
         g_kitHudNext = (uint64_t)(g_ib + L.hudFn);
-        absJmp(stubs + 0x40, L.siteReg == 2 ? (void*)&KitHudThunkR12 : L.siteReg == 1 ? (void*)&KitHudThunkRdi : (void*)&KitHudThunkR15);
+        absJmp(stubs + 0x40, L.siteReg == 3 ? (void*)&KitHudThunkR14 : L.siteReg == 2 ? (void*)&KitHudThunkR12 : L.siteReg == 1 ? (void*)&KitHudThunkRdi : (void*)&KitHudThunkR15);
         w.Call(L.hudSite, stubs + 0x40);
         g_kitLateNext = (uint64_t)(g_ib + L.lateFn);
-        absJmp(stubs + 0x60, L.siteReg == 2 ? (void*)&KitHudLateThunkR12 : L.siteReg == 1 ? (void*)&KitHudLateThunkRdi : (void*)&KitHudLateThunkR15);
+        absJmp(stubs + 0x60, L.siteReg == 3 ? (void*)&KitHudLateThunkR14 : L.siteReg == 2 ? (void*)&KitHudLateThunkR12 : L.siteReg == 1 ? (void*)&KitHudLateThunkRdi : (void*)&KitHudLateThunkR15);
         w.Call(L.lateSite, stubs + 0x60);
         // the mouse: the replaced compare runs again on the stub page, then back
         uint8_t* back = stubs + 0x80;
@@ -288,19 +301,43 @@ static bool PatchLight(const LightBuild& L) {
                 got += " cab_screen camera";
             } else Log("kit: the game's cab screen code is not what was expected: no cab_screen / camera events");
         }
-        if (opt.developer && Call5Is(L.footCall, L.addText) && BytesAre(L.footLea, "488d0d")) {
-            kit::notice::SetBuild(L.imgui.gimgui, L.addText);
-            if (kit::notice::Init(g_ib, Log)) {
-                absJmp(stubs + 0x100, (void*)&KitFooterText);
-                w.Call(L.footCall, stubs + 0x100);
-            }
-        } else if (opt.developer) Log("Developer footer unavailable");
     } else Log("kit: the game's HUD calls are not what was expected: no frame (code mods' windows, the loader's slips)");
     Log("kit: game %s has its own mods: light hooks in (%s), %d code changes; machines come from the game's mods folder",
         L.id, got.empty() ? "none" : got.c_str() + 1, w.n);
     return w.n > 0;
 }
 
+
+// The main menu's line and the start slip: the one change made when nothing else is on, so a player sees that the
+// loader runs and whether F10 is on.
+static void PatchMenuNote(const LightBuild& L) {
+    g_ib = (uint8_t*)GetModuleHandleW(nullptr);
+    if (!Call5Is(L.footCall, L.addText) || !BytesAre(L.footLea, "488d0d") || !kit::spawner::InitLight(g_ib, L.imgui, Log)) {
+        Log("kit: the main menu is not what was expected: no loader line on it");
+        return;
+    }
+    uint8_t* page = nullptr;
+    for (uintptr_t a = ((uintptr_t)g_ib + 0x4000000) & ~(uintptr_t)0xFFFF; a < (uintptr_t)g_ib + 0x60000000; a += 0x10000)
+        if ((page = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))) break;
+    if (!page || !Near(page, g_ib) || !Near(page + 0x1000, g_ib + 0x1000)) { Log("kit: no memory near the game: no loader line"); return; }
+    kit::notice::SetBuild(L.imgui.gimgui, L.addText);
+    if (!kit::notice::Init(g_ib, Log)) return;
+    memset(page, 0xCC, 0x1000);
+    page[0] = 0xFF; page[1] = 0x25; memset(page + 2, 0, 4);
+    const uint64_t to = (uint64_t)(void*)&KitFooterText;
+    memcpy(page + 6, &to, 8);
+    Writer w;
+    w.Call(L.footCall, page);
+}
+
+void MenuNote(LogFn log) {
+    Log = log;
+    wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::error_code ec;
+    const uint64_t size = fs::file_size(exe, ec);
+    for (auto& L : kLight)
+        if (size == L.size && mods::GameId() == L.id) { PatchMenuNote(L); return; }
+}
 
 bool PatchGame(LogFn log, const std::vector<std::string>& plugins) {
     Log = log;
@@ -311,13 +348,14 @@ bool PatchGame(LogFn log, const std::vector<std::string>& plugins) {
     for (auto& L : kLight)
         if (size == L.size && id == L.id) {
             ml::SetPosSlot(L.posSlot ? L.posSlot : 22);
-            ml::SetSite(true, L.siteMachines, L.siteSeat, L.sitePlayer, L.siteWalkers);
+            ml::SetSite(true, L.siteMachines, L.siteSeat, L.sitePlayer, L.siteWalkers, L.counted);
             if (!kit::bring::InitPosition((uint8_t*)GetModuleHandleW(nullptr), L.id))
                 Log("SDK: on-foot player position unavailable");
             ml::StartServices();
             const auto& opt = cfg::Features();
             if ((opt.spawner || opt.developer || opt.luau || !EventMods().empty()) && PatchLight(L))
                 ml::EngineOn();
+            PatchMenuNote(L);
             return true;
         }
     Log("Unsupported build %s (%llu bytes). Runtime events, extended Luau and spawner disabled.",

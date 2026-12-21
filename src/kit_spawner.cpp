@@ -270,6 +270,14 @@ void Order(std::uintptr_t site, const Row& r) {
     // machine claimed after (the kit's spawns of mods' rows come without an owner). Not loose boxes (no row shipped)
     const int kind = r.type == 0x100 ? 0 : r.type == 0x101 ? 1 : 2;
     char why[128] = "";
+    if (kit::bring::Several()) {                           // as many as the game allows, at its price
+        const int k = kit::bring::Deliver(site, r.name, g_deliver == 1, why, sizeof why);
+        snprintf(g_note, sizeof g_note, "%s: %s", r.display, why);
+        g_noteAt = GetTickCount64();
+        if (k < 0) { snprintf(g_toast, sizeof g_toast, "%s: %s", r.display, why); g_toastAt = g_toastLong = g_noteAt; }
+        Log("spawner: %s (%s), %s: %s", r.display, r.name, g_deliver == 1 ? "at the station" : "bring to me", why);
+        return;
+    }
     // "At the station" and yours is already out: put down beside the forward station here, free. The game's own order
     // would move it there too, but bills a recovery ($100) for it; and a site without a station is said up front.
     if (g_deliver && kind != 2) {
@@ -518,7 +526,18 @@ void Sheet(std::uintptr_t site) {
         dl->AddRectFilled(p, ImVec2(p.x + full, p.y + t), kInk);
         ImGui::Dummy(ImVec2(full, t + 3 * k));
     }
-    Dim(site ? "IN A SITE" : "NOT IN A SITE \xC2\xB7 LOAD ONE TO ORDER");
+    {
+        static ULONGLONG at = 0; static std::uintptr_t of = 0; static char line[80] = "";
+        if (site && (of != site || GetTickCount64() - at > 500)) {   // the game's count walks every machine: twice a second
+            int n = 0, max = 0; double fee = 0;
+            of = site; at = GetTickCount64();
+            if (!kit::bring::Limit(site, &n, &max, &fee)) snprintf(line, sizeof line, "IN A SITE");
+            else if (n >= max) snprintf(line, sizeof line, "%d OF %d VEHICLES \xC2\xB7 SEND ONE BACK FIRST", n, max);
+            else if (fee > 0) snprintf(line, sizeof line, "%d OF %d VEHICLES \xC2\xB7 NEXT DELIVERY $%.0f", n, max, fee);
+            else snprintf(line, sizeof line, "%d OF %d VEHICLES \xC2\xB7 DELIVERY FREE", n, max);
+        }
+        Dim(site ? line : "NOT IN A SITE \xC2\xB7 LOAD ONE TO ORDER");
+    }
     ImGui::Dummy(ImVec2(0, 3 * k));
 
     // the tabs, equal widths across the sheet
@@ -540,6 +559,12 @@ void Sheet(std::uintptr_t site) {
                                "Send yours back to the depot: still yours, the forward station's board brings it out again",
                                g_light ? "Send yours back and it is no longer yours (gone from the board)"
                                        : "Mods' machines: send yours back and it is no longer yours (gone from the board)" };
+        if (kit::bring::Several()) {
+            tips[0] = "Order one more and have it next to you, at the game's delivery price";
+            tips[1] = "Order one more and have it at the forward station, at the game's delivery price";
+            tips[2] = "Send the nearest one of yours back";
+            tips[3] = "Send the nearest one of yours back; with your last one the kind leaves the board";
+        }
         float gap = 5 * k, total = 0;
         for (int i = 0; i < 4; i++) total += (i ? gap : 0) + ButtonW(opts[i], kCaps * 0.88f);
         ImVec2 p = ImGui::GetCursorScreenPos(); float full = ImGui::GetContentRegionAvail().x, bh = std::floor(24 * k);

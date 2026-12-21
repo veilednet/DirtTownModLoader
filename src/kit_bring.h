@@ -19,6 +19,11 @@ bool Order(std::uintptr_t site, const char* row, std::uint32_t flags);
 std::uint32_t Catalog(const std::uint8_t** rows, std::uint32_t* stock);
 // once per game tick (after the springs): finishes a delivery made while seated
 void Tick(std::uintptr_t site);
+// Since 8bc760ee0dcf several of a kind may be out, up to the game's limit, each delivery paid. On such a build the
+// spawner uses these instead of Order / Restation / Another / Seated, and SendBack / Remove take the nearest of yours.
+bool Several();
+int Deliver(std::uintptr_t site, const char* row, bool station, char* out, std::size_t n);   // 1 delivered (or asked of the host), -1 out says why
+bool Limit(std::uintptr_t site, int* count, int* max, double* fee);   // vehicles on the site, the most, the next one's price
 // where you are: the driven machine's position (driven = that machine) or the figure's on foot (driven = 0)
 bool Where(std::uintptr_t site, double& x, double& z, std::uintptr_t& driven);
 bool FigureCentre(std::uintptr_t figure, double xyz[3]);   // a person on foot: the game's own routine for its centre
