@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.2
+
+- Added staging4 c0b48cb517ec (Steam 27601761). The public build and earlier profiles stay supported.
+- Updated F10 deliveries, station ownership, native events and extended Luau for staging4. SDK v5 is unchanged. Ported and tried in game by Darkwiiyou.
+- F10 is turned on once for anyone whose `mod_loader.ini` still has the `spawner = false` that 4.0.0 to 4.1.0 wrote on a clean install. Turn it off again and it stays off.
+- If the F10 menu runs into an error it closes with a note on screen and writes the place to `mods/modloader.log`. Before, it failed without a word.
+- `dt_check.py` knows the staging4 rows for wheels, frames, tracks, motors, gears, diffs, clutches and brakes, trailers with several axle lines and seat controls on a trailer.
+
 ## 4.1.1
 
 - The F10 menu is on by default again. A clean install needs no settings change.

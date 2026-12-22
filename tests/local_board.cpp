@@ -7,7 +7,7 @@ namespace ml {int PosSlot(){return 30;}}
 namespace net {
 int Simulator(uintptr_t,uint64_t){return 0;}
 bool SimulatedHere(uintptr_t,uint64_t){return true;}
-uint32_t SpawnBesideRva(){return 0;}
+uint32_t SpawnBesideRva(){return 1;}
 bool Online(uintptr_t){return false;}
 bool IsHost(uintptr_t){return true;}
 }
@@ -56,29 +56,108 @@ int main(){
     assert(board.size()==3);
     puts("PASS staging3 local station ownership, duplicate, foreign, world, online and unknown rows");
 
-    // 8bc760ee0dcf: the lists are a pointer and a count, and a row can have several machines
-    static uint8_t two[2][0x2000];
-    memset(scene,0,sizeof scene);board.clear();
-    B=&k8bc7;
-    uintptr_t both[2]={uintptr_t(two[0]),uintptr_t(two[1])};
-    uint8_t st2[2]={2,2},ow2[2]={2,1};
-    auto counted=[&](unsigned off,const void* ptr,uint64_t n){memcpy(scene+off,&ptr,8);memcpy(scene+off+8,&n,8);memcpy(scene+off+16,&n,8);};
-    counted(B->mach,both,2);counted(B->state,st2,2);counted(B->owner,ow2,2);
-    static const GStr lowboy{"mod_lowboy",10};
-    for(auto& t:two){GStr g{"delivered_mod_lowboy",20};memcpy(t+8,&g,sizeof g);}
-    assert(Count(site)==2 && Mach(site,1)==both[1] && !Mach(site,2));
-    assert(!IsMineNow(site,0) && IsMineNow(site,1) && !IsMineNow(site,2));
-    int32_t seat=-1;memcpy(scene+B->seat,&seat,4);
-    OnFootOff();
-    RowOf=[](uintptr_t,uint64_t){return &lowboy;};
-    static int refused=-1;
-    SendCheck=[](uintptr_t,int,int i)->const char*{return i==refused?"it carries a load":nullptr;};
-    char why[128]="";
-    assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);            // the other player's is left alone
-    ow2[0]=1;refused=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);
-    ow2[1]=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==-1 && !strcmp(why,"it carries a load"));
-    assert(NearestOf(site,"mod_flatbed",why,sizeof why)==-1 && !strcmp(why,"none of yours is on the site"));
-    uint64_t wild=1u<<20;memcpy(scene+B->mach+8,&wild,8);assert(!Count(site));
-    puts("PASS counted lists, several of a kind, foreign and refused machines");
+    // Both builds use counted lists, but only staging4 passes a length-first view to unlock.
+    for (auto build : {&k8bc7, &kC0b4}) {
+        B=build;
+        board.clear();
+        OwnGame=[](uintptr_t, const void* args, bool announce, int player) {
+            assert(!announce && player==-1);
+            uintptr_t words[2];memcpy(words,args,sizeof words);
+            int len=B==&kC0b4 ? 0 : 1;
+            assert(words[len]==5 && !memcmp((const void*)words[1-len],"truck",5));
+            board.insert("truck");
+        };
+        assert(OwnBody(site,"truck") && board.count("truck"));
+        assert(SevOf(B) && SevOf(B)->max==20);
+        static uint8_t two[2][0x2000];
+        memset(scene,0,sizeof scene);board.clear();
+        uintptr_t both[2]={uintptr_t(two[0]),uintptr_t(two[1])};
+        uint8_t st2[2]={2,2},ow2[2]={2,1};
+        auto counted=[&](unsigned off,const void* ptr,uint64_t n){memcpy(scene+off,&ptr,8);memcpy(scene+off+8,&n,8);memcpy(scene+off+16,&n,8);};
+        counted(B->mach,both,2);counted(B->state,st2,2);counted(B->owner,ow2,2);
+        static const GStr lowboy{"mod_lowboy",10};
+        for(auto& t:two){GStr g{"delivered_mod_lowboy",20};memcpy(t+8,&g,sizeof g);}
+        assert(Count(site)==2 && Mach(site,1)==both[1] && !Mach(site,2));
+        assert(!IsMineNow(site,0) && IsMineNow(site,1) && !IsMineNow(site,2));
+        int32_t seat=-1;memcpy(scene+B->seat,&seat,4);
+        OnFootOff();
+        RowOf=[](uintptr_t,uint64_t)->const void*{
+            return B==&kC0b4 ? (const void*)lowboy.p : (const void*)&lowboy;
+        };
+        static int refused;
+        refused=-1;
+        SendCheck=[](uintptr_t,int,int i)->const char*{return i==refused?"it carries a load":nullptr;};
+        char why[128]="";
+        assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);            // the other player's is left alone
+        ow2[0]=1;refused=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==1);
+        ow2[1]=0;assert(NearestOf(site,"mod_lowboy",why,sizeof why)==-1 && !strcmp(why,"it carries a load"));
+        assert(NearestOf(site,"mod_flatbed",why,sizeof why)==-1 && !strcmp(why,"none of yours is on the site"));
+        // The first Remove keeps the row. The last one also takes it off the board.
+        board.insert("mod_lowboy");
+        ow2[1]=1;refused=-1;
+        Unlink=[](uintptr_t node,uintptr_t){assert(board.erase("mod_lowboy")==1);return node;};
+        StrDtor=[](uintptr_t){};
+        Free=[](void*,uint64_t){};
+        *(uint64_t*)(scene+B->owned+0x28)=1;
+        SendOne=[](uintptr_t s,int i,void*) {
+            assert(i==0 || i==1);
+            At<uintptr_t*>(s+B->mach)[i]=0;
+            return i;
+        };
+        assert(RemoveNearest(site,"mod_lowboy",why,sizeof why) && !both[0] && both[1]);
+        assert(board.count("mod_lowboy"));
+        assert(RemoveNearest(site,"mod_lowboy",why,sizeof why) && !both[1]);
+        assert(!board.count("mod_lowboy"));
+        uint64_t wild=1u<<20;memcpy(scene+B->mach+8,&wild,8);assert(!Count(site));
+    }
+    puts("PASS public and staging4 unlock, counted lists, several of a kind, foreign and refused machines");
+    // The native order first puts the new machine at the station. Only the new, owned
+    // slot may be moved, even if an older excavator of the same class is already on site.
+    memset(scene,0,sizeof scene);
+    B=&kC0b4;
+    static uintptr_t slots[3],figures[8];
+    static uint8_t owners[3]={0,1,1};
+    static uint8_t excavator[0x2000],fresh[0x2000];
+    slots[0]=m;slots[1]=uintptr_t(excavator);slots[2]=0;
+    figures[2]=m;
+    auto list=[&](unsigned off,void* data){
+        uint64_t triple[]={uintptr_t(data),3,3};
+        memcpy(scene+off,triple,sizeof triple);
+    };
+    list(B->mach,slots);list(B->owner,owners);list(B->avatars,figures);
+    FootMode=[](uintptr_t){return true;};
+    Centre=[](double* p,uintptr_t){p[0]=100;p[2]=200;return p;};
+    static const char* id="excavator";
+    RowOf=[](uintptr_t,uint64_t)->const void*{return id;};
+    static int orders=0,moves=0;
+    static bool clear=true;
+    NativeBesideFn order=[](uintptr_t,const NStr* r,void*,uint32_t flag){
+        assert(!flag && !strcmp(r->p,"excavator"));
+        ++orders;slots[2]=uintptr_t(fresh);return 2;
+    };
+    g_ib=reinterpret_cast<uint8_t*>(uintptr_t(order)-net::SpawnBesideRva());
+    Fee=[](uintptr_t,const GStr*){return 200.;};
+    Vehicles=[](uintptr_t){return 2;};
+    Foot=[](uintptr_t,uint64_t i,uint64_t,void*){assert(i==2);return true;};
+    Ring=[](uintptr_t,void*,float x,float z,float,float,float,float,float* ox,float* oz,int){
+        assert(x==100 && z==200);*ox=x+5;*oz=z;return clear;
+    };
+    Put=[](uintptr_t,uint64_t i,uint64_t,const float* p,int){
+        assert(i==2 && p[0]==105 && p[1]==200);++moves;return true;
+    };
+    char note[128]{};
+    auto bring=[&](){assert(DeliverBody(site,"excavator",false,note,sizeof note)==1);};
+    bring();
+    assert(orders==1 && moves==1 && strstr(note,"beside you"));
+    bring(); // Native result points at an already occupied slot.
+    assert(moves==1 && strstr(note,"unconfirmed"));
+    slots[2]=0;id="excavator_bucket";bring();
+    assert(moves==1 && strstr(note,"unconfirmed"));
+    slots[2]=0;id="excavator";owners[2]=2;bring();
+    assert(moves==1 && strstr(note,"unconfirmed"));
+    slots[2]=0;owners[2]=1;clear=false;bring();
+    assert(orders==5 && moves==1 && strstr(note,"no clear spot"));
+    puts("PASS staging4 paid delivery, fresh slot, exact class, local owner and blocked ground");
+    return 0;
 }
 namespace ml { void Toast(const char*){} }

@@ -41,6 +41,23 @@ def suite(root):
     assert "abc123def456" in log, log
     assert "spawner = false" in ini.read_text() and "strict game versions" not in ini.read_text()
     print("PASS clean startup, exports, forwarding and no runtime services")
+    # 4.0.0 to 4.1.0 wrote F10 off by default. Turned on once; a choice made later stays.
+    old = ("# Dirt Town Mod Loader 4\n# Optional tools. Leave these off for ordinary mods.\n\n# Enable the optional machine menu. "
+           "Restart after changing this.\nspawner = false\n\n# Key for the spawner when enabled.\nspawner menu = F8\n")
+    for eol in ("\n", "\r\n"):
+        ini.write_bytes(old.replace("\n", eol).encode())
+        log = run()
+        assert "spawner on" in log and "F10 turned on" in log, log
+        text = ini.read_bytes().decode()
+        assert "spawner = true" + eol in text and "spawner menu = F8" + eol in text and "Enable the optional" not in text, text
+        ini.write_bytes(text.replace("spawner = true", "spawner = false").encode())
+        log = run()
+        assert "spawner off" in log and "F10 turned on" not in log and "spawner = false" in ini.read_text(), log
+    ini.write_bytes(old.replace("spawner = false", "spawner = true").encode())
+    assert "F10 turned on" not in run()
+    put(ini, "spawner = false\nspawner menu = F10\n")
+    assert "spawner off" in run()
+    print("PASS F10 turned on once where an older loader wrote it off")
     put(ini,"# custom\nspawner menu = F7\nstrict game versions = false\nhot reload = true\n")
     put(mods/"outer/a/mod.toml",'name="Nested duplicate"')
     put(mods/"a/mod.toml",'name = "Dependent"\nrequires = ["z"]\n[[site_edit]]\nfile="props.toml"\nfind="old"\nreplace="new"\n')

@@ -5,6 +5,7 @@
 // with its default and a line of plain English. So nobody gets settings for mods they do not have. The game reads
 // the files live: Key() looks at the file's time at most once a second.
 #include <windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -216,11 +217,13 @@ bool AnyKey(const FileDef& d) {
 }
 }  // namespace
 
+static bool g_f10TurnedOn = false;                        // for the log, which starts later
 static Options options;
 
 void Init(const wchar_t* gameDir, LogFn log) {
     if (log) Log = log;
     fs::path game(gameDir);
+    if (g_f10TurnedOn) Log("mod_configs: mod_loader.ini: F10 turned on (an older loader had written it off by default)");
     g_dir = game / "mod_configs";
     std::error_code ec;
     fs::create_directories(g_dir, ec);
@@ -380,7 +383,34 @@ std::string Get(const char* file, const char* name) {
 }  // namespace cfg
 
 namespace cfg {
+// 4.0.0 to 4.1.0 wrote "spawner = false" on a clean install, under a comment of their own. While that comment is still
+// above it nobody chose it: turn F10 on and write today's comment, so a "false" set from now on stays.
+static void TurnOnOldDefault(const fs::path& ini) {
+    FILE* f = _wfopen(ini.c_str(), L"rb");
+    if (!f) return;
+    std::string s; char b[4096]; size_t n;
+    while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n);
+    fclose(f);
+    static const char old[] = "# Enable the optional machine menu. Restart after changing this.";
+    const size_t at = s.find(old);
+    if (at == std::string::npos) return;
+    const size_t line = s.find('\n', at);
+    if (line == std::string::npos) return;
+    const size_t end = std::min(s.find('\n', line + 1), s.size());
+    const std::string row = Low(Trim(s.substr(line + 1, end - line - 1)));
+    const size_t eq = row.find('=');
+    if (eq == std::string::npos || Trim(row.substr(0, eq)) != "spawner" || Trim(row.substr(eq + 1)) != "false") return;
+    const std::string eol = s[line - 1] == '\r' ? "\r" : "";
+    s.replace(at, end - at, "# The F10 machine menu. Set false to turn it off. Restart after changing this." + eol + "\nspawner = true" + eol);
+    fs::path tmp = ini; tmp += L".new";
+    f = _wfopen(tmp.c_str(), L"wb");
+    if (!f) return;
+    const bool ok = fwrite(s.data(), 1, s.size(), f) == s.size();
+    if (fclose(f) || !ok || !MoveFileExW(tmp.c_str(), ini.c_str(), MOVEFILE_REPLACE_EXISTING)) { DeleteFileW(tmp.c_str()); return; }
+    g_f10TurnedOn = true;
+}
 void ReadOptions(const fs::path& game) {
+    TurnOnOldDefault(game / "mod_configs" / "mod_loader.ini");
     std::map<std::string,std::string> values;
     ReadInto(game / "mod_configs" / "mod_loader.ini", values);
     auto on = [&](const char* key) {

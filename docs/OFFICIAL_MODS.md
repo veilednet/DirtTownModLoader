@@ -45,7 +45,7 @@ If the same destination already holds a manual install, that copy wins. A `.modl
 
 Public and staging3 `8bc760ee0dcf` (December 19 and 20) still read format 2 and add a lot to it. A mod that uses any of this is refused on older builds, so publish it as a preview until your players have the build.
 
-- **Trailers.** An item with `[tow_eye]` is towed by any hitch. It has no `[[seat]]` and no `[[track_pair]]`, stands on one axle line (one `[[axle]]` or one `[[bogie]]`) with `mount = "tyre"` on the root body, and may have `[wheels] brake_torque`. The station lists it under trailers. On the earlier staging3 build the table was `[drawbar]`. Rename it, and make its jack a body on a slider worked by a `[[ram]]` with `pump = "hand"` or `"outlets"`.
+- **Trailers.** An item with `[tow_eye]` is towed by any hitch. It has no `[[seat]]` and no `[[track_pair]]`, stands on one axle line (one `[[axle]]` or one `[[bogie]]`, more on staging4) with `mount = "tyre"` on the root body, and may have `[wheels] brake_torque`. The station lists it under trailers. On the earlier staging3 build the table was `[drawbar]`. Rename it, and make its jack a body on a slider worked by a `[[ram]]` with `pump = "hand"` or `"outlets"`.
 - **Attachments with moving parts.** Beside `[hooks]` or `[s_pins]` an item can have several bodies, joints, rams, controls, values and a step script. Its rams name no `pump`, the carrier feeds them. It has no `select` control and no cab script.
 - **New rows.** `[coupler]`, `[catch]`, `[[plane]]`, `[[panel]]`, `[[value]]`, `[[belt]]`, `[[intake]]`, `[[shaker]]`, `[[jaw]]`, `[[hose]]`, `[hose_look]` and `[[loop_voice]]`.
 - **Previews.** PUBLISH PREVIEW puts up a second Workshop item that older builds leave inactive. The game writes `needs_build` itself. Leave it out of your own `mod.toml`.
@@ -53,6 +53,23 @@ Public and staging3 `8bc760ee0dcf` (December 19 and 20) still read format 2 and 
 - **Several of a kind.** Players can have many of one machine. Do not look a machine up by its name and expect only one. The second is called `<id>_2`.
 
 `tools/dt_check.py` knows these rules.
+
+## Running gear on staging4
+
+Staging4 `c0b48cb517ec` adds a second kind of running gear, built from single parts.
+
+- `[[wheel]]` is one ground contact, on a strut or a tyre. At most 32.
+- `[[frame]]` turns or slides the wheels on it. A signal moves it, or it is free to follow the ground.
+- `[[track]]` is a belt over a path of wheels. At most 16.
+- `[[motor]]`, `[[gear]]`, `[[diff]]`, `[[clutch]]` and `[[brake]]` join the engine to wheels and tracks by named shafts. At most 64 of each.
+
+A moving frame takes one of the 32 state slots. A seat on these rows needs a `[[motor]]`.
+
+For now these rows need staging4 `c0b48cb517ec` or later. Public `8bc760ee0dcf` does not have them. They cannot be mixed with the older rows. An item with `[[wheel]]` has no `[wheels]`, `[[axle]]`, `[[bogie]]`, `[[track_pair]]`, `[[hydrostatic_drive]]`, `[[wheel_drive]]`, `[[road_drive]]` or `[tow_eye]`, so a trailer stays on the older rows.
+
+The same build also changes trailers. They can stand on several axle lines, turn up to 170 degrees on the pin, have seat controls without a `[[panel]]`, and use more than one hydraulic function fed by the carrier.
+
+`tools/dt_check.py` notes each item that uses any of this. It does not work out which track wheels are raised, so the game may still refuse a track whose grounded wheels differ in radius.
 
 ## Format 2 on staging2
 

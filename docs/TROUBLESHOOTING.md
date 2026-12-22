@@ -12,7 +12,7 @@ Start with `mods/modloader.log` beside the game. It is rewritten each launch. Co
 | No "Mod Loader active" on the main menu | The DLL is not loaded, or this loader does not know the game build. Read the first lines of the log |
 | No log on Linux or Steam Deck | Proton uses its own `version.dll`. See [below](#linux-and-steam-deck) |
 | Download deleted or flagged as a virus | See [below](#a-virus-scanner-flags-the-download) |
-| F10 does nothing | If the main menu says "F10 menu off", enable `spawner = true`, restart, enter a site and check the key binding |
+| F10 does nothing | If the main menu says "F10 menu off", enable `spawner = true`, restart, enter a site and check the key binding. If a note says the menu ran into an error, send `mods/modloader.log` |
 | Missing script tables | Confirm the game build and `extended luau` setting. Leave it off for untrusted scripts |
 | Site update missing | Check for a manual or edited copy. Back it up and move it aside before retrying |
 | Crash after adding a mod | Exit, prefix its ZIP or folder with `_` and restart. Restore your previous DLL if needed |

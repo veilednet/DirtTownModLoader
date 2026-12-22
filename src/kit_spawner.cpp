@@ -808,6 +808,10 @@ void Cards(const MLCard* c, int n) {
 
 bool OurWindow() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 
+// What the game's ImGui looked like before our part of the frame: put back when that part fails half way.
+ImGuiStyle g_styleWas; bool g_styleHeld = false;
+ImGuiErrorRecoveryState g_stackWas;
+
 void FrameImpl(std::uintptr_t site) {
     static bool last = false;
     bool fg = OurWindow();
@@ -889,7 +893,8 @@ void FrameImpl(std::uintptr_t site) {
         if (!fMonoBold) fMonoBold = fMono;
     }
     g_k = Scale();
-    ImGuiStyle saved = ImGui::GetStyle();
+    g_styleWas = ImGui::GetStyle(); g_styleHeld = true;
+    ImGui::ErrorRecoveryStoreState(&g_stackWas);
     Style(ImGui::GetStyle(), g_k);
     if (mods) ml::Frame(site);                             // code mods draw here (their own windows, in this style)
     if (ncards) Cards(cards, ncards);
@@ -934,7 +939,7 @@ void FrameImpl(std::uintptr_t site) {
             dl->AddText(ImVec2(a.x + pad, a.y + pad), kInk, line);
         }
     }
-    ImGui::GetStyle() = saved;
+    ImGui::GetStyle() = g_styleWas; g_styleHeld = false;
     if (insp) inspector::Frame(site);                      // in the game's plain ImGui style
 }
 }  // namespace
@@ -974,6 +979,31 @@ bool ImGuiInfo(MLImGui* out) {
     return true;
 }
 uint8_t* Image() { return g_ib; }
+int FrameFault(EXCEPTION_POINTERS* e) {                    // the log gets where it was, a few times
+    static int told = 0;
+    if (told < 5) {
+        ++told;
+        const auto at = (uintptr_t)e->ExceptionRecord->ExceptionAddress;
+        HMODULE m = nullptr; char path[MAX_PATH] = "?";
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)at, &m))
+            GetModuleFileNameA(m, path, MAX_PATH);
+        const char* base = strrchr(path, '\\');
+        Log("spawner: drawing failed: %08lX at %s+0x%llX%s", e->ExceptionRecord->ExceptionCode, base ? base + 1 : path,
+            (unsigned long long)(at - (uintptr_t)m), g_spawnerOpen ? ", the menu was closed" : "");
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+void AfterFault() {
+    if (g_spawnerOpen) {
+        g_spawnerOpen = 0;
+        snprintf(g_toast, sizeof g_toast, "The machine menu hit an error and closed (see mods\\modloader.log)");
+        g_toastAt = g_toastLong = GetTickCount64();
+    }
+    if (!g_styleHeld) return;
+    g_styleHeld = false;
+    ImGui::ErrorRecoveryTryToRecoverState(&g_stackWas);
+    ImGui::GetStyle() = g_styleWas;
+}
 bool LightSheetOn() { return g_lightSheet; }
 const char* KeyName() { return g_keyName; }
 }  // namespace kit::spawner
@@ -995,5 +1025,8 @@ extern "C" void KitSpawnerFrame(std::uintptr_t site) {
     if (!kit::spawner::On()) return;
     __try { g_hudFrame = ImGuiFrame(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (kit::spawner::LightSheetOn() || luau::Api() || cfg::ModderMode()) KitBringFrame(site);
-    __try { kit::spawner::FrameImpl(site); } __except (EXCEPTION_EXECUTE_HANDLER) { g_spawnerOpen = 0; }
+    __try { kit::spawner::FrameImpl(site); }
+    __except (kit::spawner::FrameFault(GetExceptionInformation())) {
+        __try { kit::spawner::AfterFault(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
 }

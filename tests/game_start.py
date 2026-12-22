@@ -9,6 +9,9 @@ parser.add_argument('--exe', type=Path, default=game/'dirttown.exe',
 parser.add_argument('--expect', help='Require a specific game build ID in the startup log')
 args = parser.parse_args()
 assert args.exe.is_file(), args.exe
+# Use the matching pack when testing a Steam directory outside the checkout.
+if (args.exe.parent/'data.pack').is_file() and (args.exe.parent/'steam_api64.dll').is_file():
+    game = args.exe.parent
 with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
     root = Path(tmp)
     shutil.copyfile(game/'steam_api64.dll',root/'steam_api64.dll')
@@ -51,7 +54,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
 
             if name in ('default','spawner','all'):
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
-                if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
+                if '8bc760ee0dcf' in log or 'c0b48cb517ec' in log:
                     assert 'delivery prices: yes' in log and 'not what was expected' not in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
@@ -67,6 +70,14 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
                     assert 'simulators site+0x15C18, spawn beside game+0xD52C60' in log, log
                     assert 'get cell +0x8F9FB0, set cell +0x914620, grid fields +0x0' in log, log
+                if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
+                    assert 'get cell +0x8D5B70, set cell +0x8F01E0, grid fields +0x0' in log, log
+                    assert 'tasks at site+0x56A0, state at site+0x145D0' in log, log
+                    assert 'done records site+0x1D28' in log, log
+            if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
+                assert 'local station insertion not verified' not in log, log
+                assert 'catalog yes with 34 stock rows' in log, log
+                assert 'simulators site+0x13A78, spawn beside game+0xCE7870' in log, log
             if name in ('dev','all'):
                 assert 'spawner' in log, log
             if name == 'all':

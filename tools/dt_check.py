@@ -5,7 +5,8 @@ The game can refuse a mod for one wrong key. This tool finds common
 refusals in a second, without the game: the files and their sizes, ids and names, the tables an item may have and how
 many, which body hangs from which joint, the state slots, signals that name no unit, the rows that need each other
 (including road drive, passenger seats, winches, decks and the staging rules: wheels, axles, bogies, articulations, steers, roll springs, wheel drive, container,
-tailgate) and the WAV files (mono 16-bit PCM).
+tailgate, the running gear's wheels, frames, tracks and drivetrain, the tow eye) and the WAV files
+(mono 16-bit PCM).
 
     python dt_check.py <mod folder> [<mod folder> ...]
     python dt_check.py --all <mods folder>       every folder under it that has a mod.toml
@@ -48,18 +49,57 @@ ITEM_TABLES = {
     "plane": (True, 4), "coupler": (False, 1), "s_pins": (False, 1), "tow_eye": (False, 1), "catch": (False, 1),
     "panel": (True, 4), "belt": (True, 2), "intake": (True, 4), "shaker": (True, 4), "jaw": (True, 1),
     "value": (True, None), "hose": (True, 64), "hose_look": (False, 1), "loop_voice": (True, 4),
+    "wheel": (True, 32), "frame": (True, 64), "track": (True, 16), "motor": (True, 64), "gear": (True, 64),
+    "diff": (True, 64), "clutch": (True, 64), "brake": (True, 64),
 }
 # known to game build 8bc760ee0dcf (December 19-20, 2026); an older one may refuse them
 NEW_TABLES = {"plane", "coupler", "s_pins", "tow_eye", "catch", "panel", "belt", "intake", "shaker", "jaw", "value",
               "hose", "hose_look", "loop_voice"}
+# the running gear's rows, known to game build c0b48cb517ec (staging4)
+DRIVETRAIN = ("motor", "gear", "diff", "clutch", "brake")
+GEAR_TABLES = ("wheel", "frame", "track") + DRIVETRAIN
+# the older running gear: an item stands on these or on [[wheel]] rows
+OLDER_GEAR = ("wheels", "axle", "bogie", "track_pair", "hydrostatic_drive", "wheel_drive", "road_drive", "tow_eye")
+GEAR_KEYS = {
+    "wheel": "on at strut tyre radius width mass friction longitudinal_friction lateral_friction keyed wear "
+             "tyre_pressure shear_gain slide_shear compact_depth rolling_resistance ride_damping flat_length",
+    "frame": "parent at rot_deg turn slide ask rate free",
+    "track": "path inertia damping longitudinal_friction lateral_friction",
+    "motor": "engine out throttle torque torque_curve torque_peak_at inertia",
+    "gear": "in out ratio ratios select shift_up_frac shift_down_idle shift_hold_s",
+    "diff": "in out ratio limited_slip lock",
+    "clutch": "in out engage",
+    "brake": "on torque ask unseated",
+}
+GEAR_REQUIRED = {
+    "wheel": "on at radius width", "frame": "parent at", "track": "path", "motor": "engine out throttle torque",
+    "gear": "in out", "diff": "in out", "clutch": "in out engage", "brake": "on torque ask",
+}
+GEAR_RANGES = {
+    "wheel": {"radius": (0.05, 3), "width": (0.05, 3), "mass": (1, 10000), "friction": (0.1, 3),
+              "longitudinal_friction": (0.1, 5), "lateral_friction": (0.1, 5), "keyed": (0, 1), "wear": (0, 7),
+              "tyre_pressure": (10, 2000), "shear_gain": (0.1, 10), "slide_shear": (0, 10),
+              "compact_depth": (0.02, 2), "rolling_resistance": (0, 0.3), "ride_damping": (0, 2),
+              "flat_length": (0.05, 3)},
+    "track": {"inertia": (0.1, 10000), "damping": (0, 10), "longitudinal_friction": (0.1, 5),
+              "lateral_friction": (0.1, 5)},
+    "motor": {"torque": (1, 100000), "torque_peak_at": (0.01, 0.99), "inertia": (0, 100)},
+    "gear": {"shift_up_frac": (0.1, 1), "shift_down_idle": (0, 5), "shift_hold_s": (0, 30)},
+    "diff": {"limited_slip": (1, 10)},
+    "clutch": {},
+    "brake": {"torque": (0, 1000000), "unseated": (0, 1)},
+    "frame": {},
+}
+TRAILER_LIKE = ("trailer", "bale_trailer", "forward_station", "wheeled_crusher", "screener")
 # all an attachment ([hooks] or [s_pins]) may have beside its hooks
 ATTACHMENT_TABLES = {"name", "hooks", "s_pins", "body", "joint", "ram", "control", "value", "scripts", "model", "bucket",
                      "catch", "recovery"}
 UNIT_ROWS = ["ram", "track_pair", "seat", "control", "filter", "engine", "pump", "hydrostatic_drive", "wheel_drive", "road_drive",
-             "grade_hold", "hitch", "container", "tailgate", "steer", "roll_spring"]
+             "grade_hold", "hitch", "container", "tailgate", "steer", "roll_spring", *GEAR_TABLES]
 # inputs that take a signal "<unit>.<output>" (or a number)
 SIGNAL_KEYS = {"ask", "demand", "left", "right", "throttle", "steer", "range", "input", "lever", "brake", "pedal",
-               "releases", "x", "y", "value", "hold"}
+               "releases", "x", "y", "value", "hold",
+               "engage", "lock", "select"}
 
 
 class Report:
@@ -118,6 +158,231 @@ def names_of(rows):
     return [r.get("name") for r in rows if isinstance(r, dict)]
 
 
+def number(v, lo, hi):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def check_range(rep, what, row, key, lo, hi):
+    if key in row and not number(row[key], lo, hi):
+        rep.err(f"{what} {key} = {row[key]!r}: {lo} to {hi}")
+
+
+def resolve_like(tag, kind, lst, rep):
+    """The rows of one running gear kind as the game reads them: like = an earlier row copies its keys."""
+    out, named = [], {}
+    for r in lst:
+        if not isinstance(r, dict):
+            rep.err(f"{tag}: expected a table for each [[{kind}]]")
+            continue
+        row = dict(r)
+        if "like" in r:
+            base = named.get(r["like"]) if isinstance(r["like"], str) else None
+            if base is None:
+                rep.err(f"{tag}: [[{kind}]] '{r.get('name')}' like = {r['like']!r} names no earlier [[{kind}]]")
+            else:
+                copied = {k: v for k, v in base.items() if k not in ("name", "like")}
+                for a, b in (("strut", "tyre"), ("turn", "slide"), ("ratio", "ratios")):
+                    if a in r: copied.pop(b, None)
+                    if b in r: copied.pop(a, None)
+                if "free" in r: copied.pop("ask", None); copied.pop("rate", None)
+                if "ask" in r: copied.pop("free", None)
+                row = {**copied, **r}
+        if isinstance(r.get("name"), str):
+            named[r["name"]] = row
+        out.append(row)
+    return out
+
+
+def check_running_gear(tag, doc, rows, rep):
+    body_rows = {b.get("name"): b for b in rows["body"] if isinstance(b, dict)}
+    posed = {j.get("child") for j in rows["joint"] if isinstance(j, dict) and j.get("posed")}
+    for k in GEAR_TABLES:
+        for r in rows[k]:
+            what = f"{tag}: [[{k}]] '{r.get('name')}'"
+            for key in sorted(set(r) - set(GEAR_KEYS[k].split()) - {"name", "like"}):
+                rep.err(f"{what}: unknown key '{key}'")
+            for key in GEAR_REQUIRED[k].split():
+                if key not in r: rep.err(f"{what} has no {key}")
+            for key, (lo, hi) in GEAR_RANGES[k].items():
+                check_range(rep, what, r, key, lo, hi)
+            if "at" in r and not (isinstance(r["at"], list) and len(r["at"]) == 3 and all(number(n, -20, 20) for n in r["at"])):
+                rep.err(f"{what} at: [x, y, z], each -20 to 20")
+
+    frames = {}
+    base = {}   # frame name -> the body its chain of parents ends on
+    for f in rows["frame"]:
+        n = f.get("name")
+        what = f"{tag}: [[frame]] '{n}'"
+        if n in body_rows: rep.err(f"{what}: a [[body]] has that name")
+        p = f.get("parent")
+        if p in body_rows: base[n] = p
+        elif p in frames: base[n] = base.get(p)
+        elif p is not None: rep.err(f"{what} parent = '{p}' is no [[body]] or earlier [[frame]]")
+        frames[n] = f
+        turn, slide = f.get("turn"), f.get("slide")
+        if turn is not None and slide is not None: rep.err(f"{what}: turn or slide, not both")
+        for key, m, lo, hi in (("turn", turn, "min_deg", "max_deg"), ("slide", slide, "min", "max")):
+            if m is None: continue
+            far = 180 if key == "turn" else 2
+            if not (isinstance(m, dict) and isinstance(m.get("axis"), list) and len(m["axis"]) == 3 and
+                    number(m.get(lo), -far, 0) and number(m.get(hi), 0, far) and m[lo] != m[hi]):
+                rep.err(f"{what} {key}: axis, {lo} from {-far} to 0 and {hi} from 0 to {far}, not equal")
+        if "free" in f:
+            if turn is None: rep.err(f"{what}: free is for a turn alone")
+            if "ask" in f or "rate" in f: rep.err(f"{what}: a free frame has no ask and no rate")
+            if isinstance(f["free"], dict):
+                check_range(rep, what + " free", f["free"], "rate", 0.01, 10)
+                check_range(rep, what + " free", f["free"], "friction", 0, 1)
+        elif turn is not None or slide is not None:
+            if "ask" not in f or "rate" not in f: rep.err(f"{what}: a moving frame that is not free needs ask and rate")
+            elif turn is not None: check_range(rep, what, f, "rate", 1, 3600)
+            else: check_range(rep, what, f, "rate", 0.01, 10)
+        elif "ask" in f or "rate" in f:
+            rep.err(f"{what}: a fixed frame has no ask and no rate")
+
+    wheels = {w.get("name"): w for w in rows["wheel"]}
+    carrying = set()
+    for n, w in wheels.items():
+        what = f"{tag}: [[wheel]] '{n}'"
+        on = w.get("on")
+        if on in frames:
+            p = on
+            while p in frames and p not in carrying:
+                carrying.add(p)
+                p = frames[p].get("parent")
+            on = base.get(on)
+        elif on is not None and on not in body_rows:
+            rep.err(f"{what} on = '{on}' is no [[body]] or [[frame]]")
+        if on in body_rows and (on in posed or "cut" in body_rows[on] or body_rows[on].get("bears")):
+            rep.err(f"{what}: body '{on}' cuts, bears or is a posed part, so it carries no wheel")
+        if ("strut" in w) == ("tyre" in w):
+            rep.err(f"{what}: exactly one of strut and tyre")
+        if isinstance(w.get("strut"), dict):
+            s = w["strut"]
+            travel = s.get("travel", [0.05, 0.35])
+            if not (isinstance(travel, list) and len(travel) == 2 and all(number(t, 0, 2) for t in travel) and travel[0] <= travel[1]):
+                rep.err(f"{what} strut travel: [min, max], 0 to 2 m, min not over max")
+            check_range(rep, what + " strut", s, "freq", 0.1, 20)
+            check_range(rep, what + " strut", s, "damping", 0, 5)
+        if isinstance(w.get("tyre"), dict):
+            t = w["tyre"]
+            check_range(rep, what + " tyre", t, "freq", 0.1, 20)
+            check_range(rep, what + " tyre", t, "damping", 0, 5)
+            check_range(rep, what + " tyre", t, "rim_radius", 0.01, 3)
+            rim, radius = t.get("rim_radius", 0.3), w.get("radius")
+            if number(rim, 0, 100) and number(radius, 0, 100) and rim >= radius:
+                rep.err(f"{what} tyre rim_radius {rim} must be under radius {radius}")
+    for n, f in frames.items():
+        if "free" in f and n not in carrying:
+            rep.err(f"{tag}: [[frame]] '{n}' is free with no [[wheel]] under it")
+
+    tracked = {}
+    for t in rows["track"]:
+        n, path = t.get("name"), t.get("path")
+        what = f"{tag}: [[track]] '{n}'"
+        if n in wheels: rep.err(f"{what}: a [[wheel]] has that name")
+        if path is None: continue
+        if not isinstance(path, list) or len(path) < 2:
+            rep.err(f"{what} path: two or more [[wheel]] names"); continue
+        for w in path:
+            if not isinstance(w, str) or w not in wheels: rep.err(f"{what} path names {w!r}, no [[wheel]]"); continue
+            if "strut" not in wheels[w]: rep.err(f"{what} path names '{w}', on a tyre mount: a track's station is a strut")
+            if w in tracked: rep.err(f"{what}: wheel '{w}' is already in a path")
+            tracked[w] = n
+
+    engines = {e.get("name"): e for e in rows["engine"] if isinstance(e, dict)}
+    leaves = {w for w in wheels if w not in tracked} | {t.get("name") for t in rows["track"]}
+    made, taken, below, starts = {}, set(), {}, []
+
+    def shaft(what, v):
+        if not isinstance(v, str) or not v or "." in v:
+            rep.err(f"{what}: {v!r} is not a shaft (a bare name, not a signal)"); return False
+        if v in tracked:
+            rep.err(f"{what}: '{v}' is a wheel in [[track]] '{tracked[v]}''s path: name the track"); return False
+        return True
+
+    for k in DRIVETRAIN:
+        for r in rows[k]:
+            what = f"{tag}: [[{k}]] '{r.get('name')}'"
+            ratio = (1.0, 1.0)
+            if k in ("gear", "diff"):
+                listed = r.get("ratios") if k == "gear" else None
+                if k == "gear" and ("ratio" in r) == ("ratios" in r):
+                    rep.err(f"{what}: exactly one of ratio and ratios")
+                if listed is not None and not (isinstance(listed, list) and 1 <= len(listed) <= 9):
+                    rep.err(f"{what} ratios: 1 to 9 numbers"); listed = None
+                values = listed if listed is not None else [r.get("ratio", 1)]
+                if all(number(x, -100, 100) and abs(x) >= 0.01 for x in values):
+                    ratio = (min(map(abs, values)), max(map(abs, values)))
+                    if listed is not None and "select" not in r and any(x < 0 for x in values):
+                        rep.err(f"{what}: a box that shifts itself has every ratio forward")
+                else:
+                    rep.err(f"{what}: a ratio is 0.01 to 100 either way")
+                if ("ratios" not in r or "select" in r) and any(x.startswith("shift_") for x in r):
+                    rep.err(f"{what}: shift_ keys are only for a box that shifts itself")
+            if k == "motor":
+                if "engine" in r and r["engine"] not in engines:
+                    rep.err(f"{what} engine = '{r['engine']}' is no [[engine]]")
+                curve = r.get("torque_curve", [0.8, 1.0, 0.8])
+                if not (isinstance(curve, list) and len(curve) == 3 and all(number(x, 0, 2) for x in curve)):
+                    rep.err(f"{what} torque_curve: three numbers, 0 to 2")
+                if "out" in r and shaft(what, r["out"]):
+                    starts.append(r["out"])
+                    if r["out"] in made: rep.err(f"{what}: shaft '{r['out']}' is the out of two rows")
+                    made[r["out"]] = what
+            elif k == "brake":
+                on = r.get("on", [])
+                if not isinstance(on, list) or ("on" in r and not 1 <= len(on) <= 64):
+                    rep.err(f"{what} on: 1 to 64 shafts"); continue
+                starts += [s for s in on if shaft(what, s)]
+            else:
+                source = r.get("in")
+                outs = r.get("out")
+                if k == "diff" and outs is not None and not (isinstance(outs, list) and len(outs) == 2):
+                    rep.err(f"{what} out: two shafts, [a, b]"); continue
+                outs = [] if outs is None else outs if k == "diff" else [outs]
+                ok = source is not None and shaft(what, source)
+                if ok:
+                    if source in leaves: rep.err(f"{what} in = '{source}': a wheel or a track turns nothing, it is never an in")
+                    taken.add(source)
+                for o in outs:
+                    if not shaft(what, o): continue
+                    if o in made: rep.err(f"{what}: shaft '{o}' is the out of two rows")
+                    made[o] = what
+                    if ok: below.setdefault(source, []).append((o, ratio))
+    for s, what in made.items():
+        if s not in leaves and s not in taken:
+            rep.err(f"{what} out = '{s}' turns nothing: a shaft ends in a wheel or a track, or is the in of a row")
+
+    looped = set()
+
+    def turn_down(s, lo, hi, above, rate=True):
+        if s in above:
+            looped.add(s); return
+        if rate and s in leaves and (lo < 1e-4 or hi > 1e4):
+            rep.err(f"{tag}: the ratios down to '{s}' multiply past 10000 to 1")
+        for o, (a, b) in below.get(s, []):
+            turn_down(o, lo * a, hi * b, above | {s}, rate)
+    for s in starts:
+        turn_down(s, 1.0, 1.0, frozenset())
+    for s in below:   # a loop no motor or brake reaches
+        turn_down(s, 1.0, 1.0, frozenset(), rate=False)
+    if looped:
+        rep.err(f"{tag}: the drivetrain loops back on shaft '{sorted(looped)[0]}'")
+
+
+def check_tow_eye(tag, eye, rep):
+    what = f"{tag}: [tow_eye]"
+    for key, lo, hi in (("reach", 0.01, 2), ("reach_y", 0.01, 2), ("draw_rate", 0.01, 5), ("yaw_max_deg", 1, 170),
+                        ("pitch_max_deg", 1, 89), ("roll_max_deg", 1, 89)):
+        check_range(rep, what, eye, key, lo, hi)
+    if "like" in eye and eye["like"] not in TRAILER_LIKE:
+        rep.err(f"{what} like = {eye['like']!r}: one of {', '.join(TRAILER_LIKE)}")
+    at = eye.get("eye")
+    if at is not None and not (isinstance(at, list) and len(at) == 3 and number(at[2], 1e-9, 1000)):
+        rep.err(f"{what} eye: [x, y, z] with z over 0")
+
+
 def check_item(folder, file, rep):
     path = os.path.join(folder, file)
     doc = load_toml(path, rep)
@@ -150,6 +415,9 @@ def check_item(folder, file, rep):
 
     rows = {k: (doc.get(k) if isinstance(doc.get(k), list) else []) for k, (a, _) in ITEM_TABLES.items() if a}
 
+    for k in GEAR_TABLES:
+        rows[k] = resolve_like(tag, k, rows[k], rep)
+
     # names
     for k, lst in rows.items():
         for i, r in enumerate(lst):
@@ -181,6 +449,7 @@ def check_item(folder, file, rep):
     children = {}
     slots = 0
     axis_names = {}   # "joint.axis" -> kind / motored
+    axis_kinds = {j.get("name"): j.get("kind") for j in joints if isinstance(j, dict)}
     for j in joints:
         if not isinstance(j, dict): continue
         jn, kind = j.get("name"), j.get("kind")
@@ -208,10 +477,11 @@ def check_item(folder, file, rep):
                 if "hz" in a and "damping" not in a:
                     rep.err(f"{tag}: '{jn}.{a['name']}' has hz and no damping")
     slots += 2 * len(rows["bogie"]) + len(rows["road_drive"]) + len(rows["value"])
+    slots += sum(1 for f in rows["frame"] if "turn" in f or "slide" in f)
     for b in bodies[1:]:
         if b not in children: rep.err(f"{tag}: [[body]] '{b}' is no [[joint]]'s child")
     if slots > 32:
-        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie, 1 a road drive, 1 a value): at most 32")
+        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie, 1 a road drive, 1 a value, 1 a moving frame): at most 32")
 
     # signals
     def signal(row_kind, rn, key, v):
@@ -285,7 +555,7 @@ def check_item(folder, file, rep):
             rep.err(f"{tag}: [[ram_voice]] needs a driver seat and a ram")
     if has("seat"):
         if not has("engine"): rep.err(f"{tag}: a [[seat]] needs an [[engine]]")
-        if not (has("track_pair") or has("wheel_drive") or has("road_drive")): rep.err(f"{tag}: a [[seat]] needs tracks, [[wheel_drive]] or [[road_drive]]")
+        if not (has("track_pair") or has("wheel_drive") or has("road_drive") or has("motor")): rep.err(f"{tag}: a [[seat]] needs tracks, [[wheel_drive]], [[road_drive]] or [[motor]]")
     else:
         if not attachment and not has("tow_eye"):
             rep.warn(f"{tag}: no [[seat]], [hooks], [s_pins] or [tow_eye]: the station does not offer it")
@@ -293,8 +563,12 @@ def check_item(folder, file, rep):
             if has(k): rep.err(f"{tag}: {k} needs the seat")
         for e in rows["engine"]:
             if isinstance(e, dict) and "run" not in e: rep.err(f"{tag}: an [[engine]] needs the seat or a run")
-        if has("control") and not has("panel") and not attachment:
-            rep.err(f"{tag}: [[control]] needs a [[seat]], [hooks], [s_pins] or a [[panel]]")
+        if has("control") and not has("panel") and not attachment and not has("tow_eye"):
+            rep.err(f"{tag}: [[control]] needs a [[seat]], [hooks], [s_pins], [tow_eye] or a [[panel]]")
+        if has("tow_eye") and not attachment:
+            for c in rows["control"]:
+                if isinstance(c, dict) and c.get("kind") == "select":
+                    rep.err(f"{tag}: [[control]] '{c.get('name')}' kind = 'select' needs a seat")
     if has("track_pair") and has("axle"): rep.err(f"{tag}: tracks and axles: a machine rolls on one or the other")
     if has("track_pair") and not has("hydrostatic_drive"): rep.err(f"{tag}: [[track_pair]] with no [[hydrostatic_drive]]")
     if sum(has(k) for k in ("road_drive","hydrostatic_drive","wheel_drive")) > 1:
@@ -336,8 +610,16 @@ def check_item(folder, file, rep):
                     rep.err(f"{tag}: [[bogie]] '{bg.get('name')}': its axles differ in {key}")
     if axles:
         lines = len([a for a in axles if a not in on_bogie]) + len(rows["bogie"])
-        want = 1 if has("tow_eye") else 2
-        if lines != want: rep.err(f"{tag}: the axles stand on {lines} lines (each lone axle one, each bogie one): a {'towed ' if want == 1 else ''}machine on axles has exactly {want}")
+        if not has("tow_eye"):
+            if lines != 2: rep.err(f"{tag}: the axles stand on {lines} lines (each lone axle one, each bogie one): a machine on axles has exactly 2")
+        else:
+            zs = [a.get("z") for a in axles.values()]
+            if all(number(z, -20, 20) for z in zs) and abs(sum(zs) / len(zs)) > 0.001:
+                rep.err(f"{tag}: beside [tow_eye] the mean z of the wheels is 0, here {sum(zs) / len(zs):.3f}")
+            radius = doc["wheels"].get("radius") if isinstance(doc.get("wheels"), dict) else None
+            for n, a in axles.items():
+                if number(radius, 0, 100) and number(a.get("y"), -20, 20) and abs(a["y"] - radius) > 0.001:
+                    rep.err(f"{tag}: [[axle]] '{n}': beside [tow_eye] a hub stands the tyres' radius up (y = {radius})")
     for st in rows["steer"]:
         if not isinstance(st, dict): continue
         j = st.get("joint")
@@ -370,8 +652,32 @@ def check_item(folder, file, rep):
         for t in rows["tailgate"]:
             if isinstance(t, dict) and t.get("container") not in names_of(rows["container"]):
                 rep.err(f"{tag}: [[tailgate]] '{t.get('name')}' names no [[container]]")
-    for jn, (kind, _) in axis_names.items():
-        pass
+    pumps = names_of(rows["pump"])
+    for word in ("hand", "outlets"):
+        if word in pumps: rep.err(f"{tag}: no [[pump]] is named '{word}'")
+    spool = [r for r in rows["ram"] if isinstance(r, dict) and r.get("pump") == "outlets" and "ask" not in r]
+    if len(spool) > 1:
+        rep.err(f"{tag}: {len(spool)} rams with pump = 'outlets' and no ask: the carrier has one spool")
+    for r in spool:
+        if axis_kinds.get(r.get("joint")) not in (None, "hinge", "slider"):
+            rep.err(f"{tag}: [[ram]] '{r.get('name')}': the spool's outlets ram is on a hinge or a slider")
+    if isinstance(doc.get("tow_eye"), dict):
+        check_tow_eye(tag, doc["tow_eye"], rep)
+
+    if has("wheel"):
+        for k in OLDER_GEAR:
+            if k in doc:
+                shown = f"[{k}]" if not ITEM_TABLES[k][0] else f"[[{k}]]"
+                rep.err(f"{tag}: [[wheel]] beside {shown}: an item stands on [[wheel]] rows or on the older rows, not both")
+        if has("motor"):
+            for e in rows["engine"]:
+                for key in ("governor", "revs", "power"):
+                    if isinstance(e, dict) and key in e: rep.err(f"{tag}: an engine on a [[motor]] has no {key}")
+        check_running_gear(tag, doc, rows, rep)
+    else:
+        for k in GEAR_TABLES[1:]:
+            if has(k): rep.err(f"{tag}: [[{k}]] needs [[wheel]] rows")
+
     for j in joints:
         if isinstance(j, dict):
             for a in j.get("axes") or []:
@@ -386,6 +692,20 @@ def check_item(folder, file, rep):
     if needs_model and "model" not in doc: rep.err(f"{tag}: lamps, wipers, exhaust, key fob, driver and screen need [model]")
     tune = doc.get("tune") if isinstance(doc.get("tune"), dict) else {}
     if len(tune) > 64: rep.err(f"{tag}: [tune] has {len(tune)} entries, at most 64")
+
+    # what only the staging4 build reads: one note an item, never an error
+    newer = [k for k in GEAR_TABLES if k in doc]
+    eye = doc.get("tow_eye") if isinstance(doc.get("tow_eye"), dict) else None
+    if eye is not None:
+        if number(eye.get("yaw_max_deg"), 89.000001, 170): newer.append("yaw_max_deg over 89")
+        if len(rows["axle"]) - len(rows["bogie"]) > 1: newer.append("more than one trailer axle line")
+        on_panel = [n for p in rows["panel"] if isinstance(p, dict) and isinstance(p.get("controls"), list) for n in p["controls"]]
+        if not has("seat") and not attachment and any(n not in on_panel for n in names_of(rows["control"])):
+            newer.append("a trailer control off a panel")
+        if any(isinstance(r, dict) and r.get("pump") == "outlets" and "ask" in r for r in rows["ram"]):
+            newer.append("an outlets ram with an ask")
+    if newer:
+        rep.warn(f"{tag}: {', '.join(newer)}: needs game build c0b48cb517ec or later, older builds may refuse the mod")
 
     # files it names
     named = []
