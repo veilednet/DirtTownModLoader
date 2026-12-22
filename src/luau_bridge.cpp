@@ -279,6 +279,14 @@ void FindSession() {
         g_ss.online==0x163B8 && g_ss.player==0x15C14 && g_textHi>0xD76F40 &&
         !memcmp(g_ib+0xD76F2C,"\x49\x8B\x82\x18\x5C\x01\x00",7))
         g_ss.owners=0x15C18;
+    // Staging4: the order checks the simulator and local player together. The spawn frame grew by 16 bytes.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "c0b48cb517ec") &&
+        g_ss.online==0x14170 && g_ss.player==0x13A74 && g_textHi>0xD0D44A) {
+        if (!memcmp(g_ib+0xD0D43C,"\x49\x8B\x82\x78\x3A\x01\x00\x41\x8B\xB2\x74\x3A\x01\x00",14))
+            g_ss.owners=0x13A78;
+        if (!memcmp(g_ib+0xCE7870,"\x53\x48\x83\xEC\x50\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\x70\x41\x01\x00",20))
+            g_ss.spawnBeside=0xCE7870;
+    }
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
     Log("luau: sessions: in-session flag site+0x%X, this game's player site+0x%X, simulators site+0x%X, spawn beside "
@@ -658,10 +666,12 @@ int WorldMachines(void* L) {
     return 1;
 }
 
-// the site's job (its mission): the tasks at site+g_jobs.tasks (0x1E0 each: name std::string +8, the job sheet's
+// Through 8bc760ee0dcf: the tasks at site+g_jobs.tasks (0x1E0 each: name std::string +8, the job sheet's
 // line +0x28, material +0x88, area centre x/z +0x140, width/length +0x148, turn +0x150) and their state at
 // site+g_jobs.state (0xA0 each: done byte +0, progress float +4). Found from the mission's own log lines.
-struct JobFields { std::uint32_t tasks = 0, state = 0; } g_jobs;
+struct JobFields {
+    std::uint32_t tasks = 0, state = 0, stride = 0x1E0, area = 0x140;
+} g_jobs;
 static bool NearAdd1E0(std::uint32_t i) {
     for (std::uint32_t k = i - 20; k < i; k++) if (!memcmp(g_ib + k, "\x48\x05\xE0\x01\x00\x00", 6) || !memcmp(g_ib + k, "\x48\x81\xC2\xE0\x01\x00\x00", 7)) return true;
     return false;
@@ -669,6 +679,16 @@ static bool NearAdd1E0(std::uint32_t i) {
 void FindJobs() {
     std::uint32_t l = LeaOfPrefix("mission: task %zu, %s, %s at tick"), b = 0, e = 0;
     if (!l || !FuncOf(l, &b, &e)) return;
+    // Staging4 packs each task into 0x168 bytes. The mission log indexes the name, and the
+    // completion scan steps the records, tasks and states together. Check both before reading.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "c0b48cb517ec")) {
+        if (b <= 0xE2C7F8 && e >= 0xE2CB72 &&
+            !memcmp(g_ib+0xE2C7F8, "\x48\x69\xC2\x68\x01\x00\x00\x48\x03\x83\xA0\x56\x00\x00", 14) &&
+            !memcmp(g_ib+0xE2CB20, "\x48\x8B\x8B\xD0\x45\x01\x00", 7) &&
+            !memcmp(g_ib+0xE2CB60, "\x48\x83\xC0\x14\x48\x81\xC2\x68\x01\x00\x00\x48\x81\xC1\xA0\x00\x00\x00", 18))
+            g_jobs = {0x56A0, 0x145D0, 0x168, 0xC8};
+        return;
+    }
     // the task list: "imul rax, rdx, 0x1E0; add rax, [rbx + disp32]" (48 69 C2 E0 01 00 00 48 03 83 disp)
     for (std::uint32_t i = l; i < l + 0x30; i++)
         if (!memcmp(g_ib + i, "\x48\x69\xC2\xE0\x01\x00\x00\x48\x03\x83", 10)) { memcpy(&g_jobs.tasks, g_ib + i + 10, 4); break; }
@@ -689,7 +709,7 @@ struct TaskRead { char name[128], sheet[256], mat[32]; float a[6]; bool done; fl
 bool ReadTask(std::uintptr_t t, std::uintptr_t st, TaskRead* r) {
     memset(r, 0, sizeof *r);
     __try {
-        memcpy(r->a, (void*)(t + 0x140), 24);
+        memcpy(r->a, (void*)(t + g_jobs.area), 24);
         GameStr(t + 8, r->name, sizeof r->name); GameStr(t + 0x28, r->sheet, sizeof r->sheet); GameStr(t + 0x88, r->mat, sizeof r->mat);
         if (st) { r->done = *(std::uint8_t*)st != 0; r->prog = *(float*)(st + 4); }
         return true;
@@ -707,18 +727,18 @@ std::uint64_t SiteList(std::uint32_t off, std::size_t itemSize, std::uintptr_t* 
 int JobIndex(const char* want) {
     std::uintptr_t tb = 0;
     static TaskRead r;
-    for (int i = 0, n = (int)SiteList(g_jobs.tasks, 0x1E0, &tb); i < n && i < 256; i++)
-        if (ReadTask(tb + (std::uintptr_t)i * 0x1E0, 0, &r) && !strcmp(r.name, want)) return i;
+    for (int i = 0, n = (int)SiteList(g_jobs.tasks, g_jobs.stride, &tb); i < n && i < 256; i++)
+        if (ReadTask(tb + (std::uintptr_t)i * g_jobs.stride, 0, &r) && !strcmp(r.name, want)) return i;
     return -1;
 }
 int WorldJobs(void* L) {
     std::uintptr_t tb = 0, sb = 0;
-    int n = (int)SiteList(g_jobs.tasks, 0x1E0, &tb), ns = (int)SiteList(g_jobs.state, 0xA0, &sb);
+    int n = (int)SiteList(g_jobs.tasks, g_jobs.stride, &tb), ns = (int)SiteList(g_jobs.state, 0xA0, &sb);
     if (n > 256) n = 256;
     L_.createtable(L, n, 0);
     static TaskRead r;
     for (int i = 0; i < n; i++) {
-        if (!ReadTask(tb + (std::uintptr_t)i * 0x1E0, i < ns ? sb + (std::uintptr_t)i * 0xA0 : 0, &r)) break;
+        if (!ReadTask(tb + (std::uintptr_t)i * g_jobs.stride, i < ns ? sb + (std::uintptr_t)i * 0xA0 : 0, &r)) break;
         const char* name = r.name; const char* sheet = r.sheet; const char* mat = r.mat; float* a = r.a; bool done = r.done; float prog = r.prog;
         if (g_doneRecs) {                              // the game's done record: the tick it was done, -1 while open
             std::uintptr_t rb = 0; std::int32_t at = -1;
@@ -978,6 +998,13 @@ void FindTerrainEdit() {
         !memcmp(g_ib+0x914B78,"\xE8\xA3\xFA\xFF\xFF",5)) {
         g_setCell=0x914620;
         g_gridOff=0x3978;
+    }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"c0b48cb517ec") &&
+        g_getCell==0x8D5B70 && !g_gridShift && g_textHi>0x8F0740 &&
+        !memcmp(g_ib+0x8F01E0,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x8F0738,"\xE8\xA3\xFA\xFF\xFF",5)) {
+        g_setCell=0x8F01E0;
+        g_gridOff=0x3198;
     }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");

@@ -12,7 +12,7 @@ The player still installs one DLL. Feature switches control runtime work. Discov
 
 From the repository root, build first with `build.bat`. Run `tests\run.bat` for isolated tests using a temporary profile. Maintainers with the matching local archives can add `--local-packages` to check two machine packages, a copied site and merged props.
 
-In a checkout under the game's dev directory, `python -B tests/game_start.py` runs the local game's version command in a temporary directory. It exercises six startup configurations. For staging2 with the matching local companion releases, `python -B tests/staging.py` checks all three plugins with extensions off and then on in another temporary profile. It never loads a playable site. See the [release checklist](ROADMAP.md).
+In a checkout under the game's dev directory, `python -B tests/game_start.py` runs the local game's version command in a temporary directory. It exercises seven startup configurations. For a checkout elsewhere, pass `--exe` with the path to `dirttown.exe` in a folder containing the matching `steam_api64.dll` and `data.pack`. For staging2 with the matching local companion releases, `python -B tests/staging.py` checks all three plugins with extensions off and then on in another temporary profile. It never loads a playable site. See the [release checklist](ROADMAP.md).
 
 Both scripts accept `--exe` to test an archived executable with the installed game's Steam library and data pack. To verify the selected public build and an archived staging2 build, run
 

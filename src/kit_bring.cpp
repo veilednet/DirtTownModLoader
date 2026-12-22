@@ -221,8 +221,23 @@ const Build k8bc7 = { "8bc760ee0dcf",
     "4157415641554154555756534881ec38", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
     "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
     "4157415641554154555756534881ecb8", "4157415641554154555756534881ec68", "41b840040000", true };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1, &k8bc7 };
-// What only the staging3 builds have: the online flag, the game's string allocator, the stock unlock's insert of
+// Staging4 27601761. Counted site lists, with the pending order flag at +0xFB98.
+const Build kC0b4 = { "c0b48cb517ec",
+    0x135B0, 0x139AC, 0x13A74, 0x134E0, 0x14E44, 0xFB98, 0x10D10, 0x139B0, 0x11740, 0xFBB0, 0x13D10, 0x13D28, 0x1190,
+    0xCE3250, 0xCE49F0, 0xCFA780, 0x1036410, 0x1B53830, 0x1B53DD0, 0x1C73DB0, 0xCE4C60, 0xCE51B0, 0xCF8C32, 0xCF8C67,
+    0xCA5580, 0xF283B0, 0xCAAEF0,
+    0xCEFCC0, 0x1024E70, 0x1046940, 0xCEBFF0, 0xC91D60, 0x1C63590, 0x1C2AE50, 0, 0, 0,
+    0, 0xCEF920, 0xCDED90, 0xCE7010,
+    0xD0E770, 0x58B7B0, 0x58B945,
+    "4157415641554154555756534881ec68", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec38", "56534881ece8000000c5f811742440c5", "4881eca8000000c5f8113424c5f8117c", "e9dbffffff9090909090909090909090", "4155415455575653488b81f80301004c",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b9b0390100027410", "4157415641554154555756534881ec88", "c5d857e4448b8140240000c5fa109944",
+    "4157415641554154555756534883ec78", "534883ec3089d34589c14c3b89b83501", "534883ec304c89c34989d08b91743a01",
+    "4157415641554154555756534881ec58", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecc8", "4157415641554154555756534881ec68", "41b840040000", true };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1, &k8bc7, &kC0b4 };
+// Since staging3: the online flag, the game's string allocator, the stock unlock's insert of
 // an owned row (its call site and the routine).
 struct Staging3 { const Build* b; uint32_t online, alloc, ownSite; const char* hOwnSite; uint32_t insert; };
 const Staging3 kStaging3[] = {
@@ -230,6 +245,7 @@ const Staging3 kStaging3[] = {
     { &kA6b0, 0x16058, 0x1CE5A00, 0xD6E09A, "498d8d70110100e8aacefbff", 0xD2AF50 },
     { &kB6b1, 0x160F8, 0x1CFCE40, 0xD79A9A, "498d8db0110100e8aacffbff", 0xD36A50 },
     { &k8bc7, 0x163B8, 0x1CFA9F0, 0xD54E7A, "498d8d70140100e80a1bfbff", 0xD06990 },
+    { &kC0b4, 0x14170, 0x1C73E10, 0, nullptr, 0 }, // unlock inlines insertion on staging4
 };
 // Since 27535554 several of a kind may be out: at most 20 vehicles and trailers, each delivery paid. These are the
 // routines behind the game's own delivery beside the player (0x10BAC40), used from a seat in the same order.
@@ -243,12 +259,17 @@ struct Several {
     uint32_t give; const char* hGive;                     // (site, machine, player) makes it the player's
     uint32_t sendOne; const char* hSendOne;               // (site, machine, why) -> as the send-back by row
     int max;
+    const char* hRowOf;
 };
 const Several kSeveral[] = {
     { &k8bc7, 0xD52AD0, "4883ec384989c9498378080f742a4c89", 0xD52640, "555756534883ec484c8b896857010048",
       0xD5A900, "4883ec5880b94007010000750980b9ba", 0xD5A9A0, "4883ec38c5f957c0c5f92fc1c5f910d1",
       0x10B36F0, "415641554154555756534881ec100100", 0x109EEE0, "4157415641554154555756534881ecb8",
-      0x10BF3A0, "5756534883ec404989ca4189d34c89c3", 20 },
+      0x10BF3A0, "5756534883ec404989ca4189d34c89c3", 20, "5756534883ec204c8b81685701004989" },
+    { &kC0b4, 0xCE76D0, "534883ec404889cb498378080f74294c", 0xCE7230, "555756534883ec584c8b89b835010048",
+      0xCF6EE0, "4883ec684989c980b970ee0000000f85", 0xCF6FA0, "4883ec38c5f957c0c5f92fc1c5f910d1",
+      0x103A700, "415641554154555756534881ec100100", 0x1026240, "4157415641554154555756534881ecb8",
+      0x1046550, "41565756534883ec484889cb89d64d89", 20, "5756534883ec204c8b81b83501004989" },
 };
 const Several* SevOf(const Build* b) { for (auto& s : kSeveral) if (s.b == b) return &s; return nullptr; }
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
@@ -846,7 +867,7 @@ int SeatedBody(uintptr_t s, const char* row, const char* cls, int kind, char* ma
 // with announce 0, player -1); 0x12E3EA0 (set, ptr, len) finds a row (-> the header when not there). The game takes a
 // row out of the set as at 0x12FECC3: 0x1B35EF0 (node, header) unlinks the node, 0x1AF9CD0 destroys its name (+0x20),
 // 0x1B43BE0 frees the node (0x40 bytes), the count goes down.
-using OwnFn = void (*)(uintptr_t site, const GStr* row, bool announce, int player);
+using OwnFn = void (*)(uintptr_t site, const void* row, bool announce, int player);
 using SetFindFn = uintptr_t (*)(uintptr_t set, const char* p, uint64_t n);
 using UnlinkFn = uintptr_t (*)(uintptr_t node, uintptr_t header);
 using StrDtorFn = void (*)(uintptr_t str);
@@ -875,6 +896,38 @@ const char* LocalModRow(uintptr_t s, const std::string& name) {
 }
 using InsertRow = void (*)(uintptr_t, const GStr*);
 InsertRow InsertLocal = nullptr;
+
+// On staging4 the unlock inlines the node copy. Use the game's unique-position lookup and
+// tree insertion, and its allocator for both the node and any long name. Unown frees both.
+void InsertLocal4(uintptr_t set, const GStr* key) {
+    struct Position { uintptr_t existing, parent; } pos{};
+    using Locate = Position* (*)(Position*, uintptr_t, const char*, uint64_t);
+    using Insert = void (*)(bool, uintptr_t, uintptr_t, uintptr_t);
+    using Alloc = void* (*)(size_t);
+    const auto alloc = reinterpret_cast<Alloc>(g_ib + S3Of(B)->alloc);
+    reinterpret_cast<Locate>(g_ib + 0xC92390)(&pos, set, key->p, key->n);
+    if (!pos.parent || pos.existing) return;
+    const uintptr_t head = set + 8;
+    bool left = pos.parent == head;
+    if (!left) {
+        const auto parent = At<GStr>(pos.parent + 0x20);
+        const int cmp = memcmp(key->p, parent.p, std::min(key->n, parent.n));
+        left = cmp < 0 || (!cmp && key->n < parent.n);
+    }
+    static_assert(sizeof(NStr) == 0x20);
+    const auto node = reinterpret_cast<uintptr_t>(alloc(0x40));
+    auto& name = *reinterpret_cast<NStr*>(node + 0x20);
+    name.n = key->n;
+    char* text = name.buf;
+    if (name.n >= sizeof name.buf) {
+        text = static_cast<char*>(alloc(name.n + 1));
+        memcpy(name.buf, &name.n, sizeof name.n);
+    }
+    memcpy(text, key->p, name.n + 1);
+    name.p = text;
+    reinterpret_cast<Insert>(g_ib + 0x1C63AE0)(left, node, pos.parent, head);
+    ++*reinterpret_cast<uint64_t*>(set + 0x28);
+}
 bool RegisterLocal(uintptr_t s, const char* row) {
     if (!S3Of(B) || !SetFind || !FindMine || !row || net::Online(s)) return false;
     if (IsOwned(s, row)) return true;
@@ -888,7 +941,7 @@ bool RegisterLocal(uintptr_t s, const char* row) {
         st[i]!=2 || ow[i]!=player+1) return false;
     const char* found = LocalModRow(s, Name(Mach(s, i)));
     if (!found || strcmp(found,row)) return false;
-    // Same string-copy insertion as OwnGame at D5E821, after its stock filter.
+    // Insert only after checking the delivered machine against the local catalog.
     InsertLocal(s+B->owned, &g);
     const bool ok = IsOwned(s,row);
     Log("kit: local station registration %s, machine %d, owner %d: %s",row,i,player+1,ok?"verified":"failed");
@@ -898,7 +951,11 @@ bool OwnBody(uintptr_t s, const char* row) {
     if (IsOwned(s, row)) return true;
     if (GuestSkips(s, "making a row yours")) return false;
     GStr g{ row, strlen(row) };
-    OwnGame(s, &g, false, -1);
+    // The staging4 unlock takes a string_view (length first). Orders and delivery still take strings.
+    if (B == &kC0b4) {
+        struct View { uint64_t n; const char* p; } view{g.n, g.p};
+        OwnGame(s, &view, false, -1);
+    } else OwnGame(s, &g, false, -1);
     bool ok = IsOwned(s, row);
     if (!ok && LocalModRow(s,row)) {
         // The on-foot station order can precede the spawn. Claim retries it.
@@ -1051,7 +1108,7 @@ void InitSeveral(const Build& b) {
     if (!v) return;
     if (!Is(v->refuse, v->hRefuse) || !Is(v->count, v->hCount) || !Is(v->fee, v->hFee) || !Is(v->charge, v->hCharge) ||
         !Is(v->make, v->hMake) || !Is(v->give, v->hGive) || !Is(v->sendOne, v->hSendOne) ||
-        !Is(b.rowof, "5756534883ec204c8b81685701004989") || !StrDtor || !SendCheck) {
+        !Is(b.rowof, v->hRowOf) || !StrDtor || !SendCheck) {
         Log("kit: the game's paid deliveries are not what was expected");
         return;
     }
@@ -1332,6 +1389,13 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
         if (SetFind && FindMine && Is(s3->ownSite, s3->hOwnSite) &&
             Is(s3->insert,"4157415641554154555756534883ec28488b7110"))
             InsertLocal = reinterpret_cast<InsertRow>(ib+s3->insert);
+    if (&b == &kC0b4 && SetFind && FindMine &&
+        Is(0xCEC0E3, "b940000000e8237df800") && Is(0x1C73E10, "534883ec20b8010000004885c9480f45") &&
+        Is(0xCEC140, "498d95b0fb00004989c04889442438e83c62faff") && Is(0xC92390, "415641554154555756534883ec304c8b6a10") &&
+        Is(0xCEC187, "e85479f700498385d8fb000001") && Is(0x1C63AE0, "84c94c8942084889d148c74210000000"))
+        InsertLocal = InsertLocal4;
+    if (&b == &kC0b4 && !InsertLocal)
+        Log("kit: staging4 local station insertion not verified, skipping local registration");
     InitSeveral(b);
     Room = Is(b.room, b.hRoom) ? (RoomFn)(ib + b.room) : nullptr;
     // the routines must be what this was written against

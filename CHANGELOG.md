@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.1.2
+
+- Added staging4 c0b48cb517ec (Steam 27601761). The public build and earlier profiles stay supported.
+- Updated F10 deliveries, station ownership, native events and extended Luau for staging4. SDK v5 is unchanged.
+
 ## 4.1.1
 
 - The F10 menu is on by default again. A clean install needs no settings change.
