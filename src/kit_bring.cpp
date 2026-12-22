@@ -509,15 +509,24 @@ bool SafeCentre(uintptr_t m, double* c) {
 void OwnersLog(uintptr_t s, uint64_t i, const char* row);
 // the game's per-machine checks of 0xCCDF30: 0xCC20F0 (site, i) a machine; 0xCC9E10 (site, i) -> its row (string*);
 // 0xCCD4C0 (site, player, i) must be true; 0xCC2960 (site, player, i) must be false
+// 27601761 returns the terminated ID itself (including the attachment variant at +0x78).
+// The machine's instance name and earlier builds' station rows are still game strings.
+using RowOfFn = const void* (*)(uintptr_t site, uint64_t machine);
+GStr RowName(const void* value) {
+    if (!value) return {};
+    if (B != &kC0b4) return *static_cast<const GStr*>(value);
+    const char* id = static_cast<const char*>(value);
+    const size_t len = strnlen_s(id, 256);
+    return len < 256 ? GStr{id, len} : GStr{};
+}
 void WhyOne(uintptr_t s, uint64_t i, int player, char* row, int* a, int* b, int* d) {
     using P2 = bool (*)(uintptr_t, uint64_t);
     using P3 = bool (*)(uintptr_t, int, uint64_t);
-    using Str = const GStr* (*)(uintptr_t, uint64_t);
     uint8_t* ib = g_ib;
     if (B->isMach) __try { *a = ((P2)(ib + B->isMach))(s, i); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (B->rowof) __try {
-        const GStr* g = ((Str)(ib + B->rowof))(s, i);
-        if (g && g->n < 63) { memcpy(row, g->p, g->n); row[g->n] = 0; }
+        const GStr g = RowName(((RowOfFn)(ib + B->rowof))(s, i));
+        if (g.p && g.n < 63) { memcpy(row, g.p, g.n); row[g.n] = 0; }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (B->mineOk) __try { *b = ((P3)(ib + B->mineOk))(s, player, i); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (B->notOther) __try { *d = ((P3)(ib + B->notOther))(s, player, i); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -1097,7 +1106,6 @@ using ChargeFn = void (*)(uintptr_t site, double fee, const GStr* row);
 using MakeFn = int (*)(uintptr_t site, const GStr* row);
 using GiveFn = void (*)(uintptr_t site, uint64_t machine, int player);
 using SendOneFn = int (*)(uintptr_t site, int machine, void* why);
-using RowOfFn = const GStr* (*)(uintptr_t site, uint64_t machine);
 RefuseFn Refuse = nullptr; VehiclesFn Vehicles = nullptr; FeeFn Fee = nullptr; ChargeFn Charge = nullptr;
 MakeFn Make = nullptr; GiveFn Give = nullptr; SendOneFn SendOne = nullptr; RowOfFn RowOf = nullptr;
 int g_maxVehicles = 0;
@@ -1106,7 +1114,10 @@ void InitSeveral(const Build& b) {
     g_maxVehicles = 0;
     const Several* v = SevOf(&b);
     if (!v) return;
-    if (!Is(v->refuse, v->hRefuse) || !Is(v->count, v->hCount) || !Is(v->fee, v->hFee) || !Is(v->charge, v->hCharge) ||
+    // Check both return paths, not just the list access in the prologue.
+    const bool rowsOk = &b != &kC0b4 || (Is(0xCE71A7, "498b81c83501004a8b04d8488b00") &&
+                                          Is(0xCE71CE, "498b81c83501004a8b04d8488b4078"));
+    if (!rowsOk || !Is(v->refuse, v->hRefuse) || !Is(v->count, v->hCount) || !Is(v->fee, v->hFee) || !Is(v->charge, v->hCharge) ||
         !Is(v->make, v->hMake) || !Is(v->give, v->hGive) || !Is(v->sendOne, v->hSendOne) ||
         !Is(b.rowof, v->hRowOf) || !StrDtor || !SendCheck) {
         Log("kit: the game's paid deliveries are not what was expected");
@@ -1131,6 +1142,10 @@ bool IsMineNow(uintptr_t s, uint64_t i) {                 // the owner byte: 0 t
     const auto ow = At<const uint8_t*>(s + B->owner);
     return ow && i < Len(s + B->owner, 1) && ow[i] == uint8_t(At<int>(s + B->player) + 1);
 }
+bool MatchesRow(uintptr_t s, uint64_t i, const char* row) {
+    const GStr r = RowName(RowOf(s, i));
+    return r.p && r.n == strlen(row) && !memcmp(r.p, row, r.n);
+}
 // put down beside the forward station nearest you
 bool PutAtStation(uintptr_t s, uint64_t i, const Ref& ref) {
     if (!Station || !Beside || NotMine(s, i)) return false;
@@ -1154,13 +1169,31 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
     const int player = At<int>(s + B->player);
     const double fee = Fee(s, &g);
     int k = -1;
+    const char* fallback = nullptr;
     if (!ref.seated) {
         const uint32_t rva = net::SpawnBesideRva();
         if (!rva) { snprintf(out, n, "the game's delivery was not found on this build"); return -1; }
+        // Staging4 tries the forward station first even for "Bring to me". Its other flag
+        // is dirtbike-only. Keep the game's paid order, then move only its new local slot.
+        const bool nearPlayer = B == &kC0b4 && !station && !net::Online(s);
+        std::vector<uint8_t> occupied;
+        if (nearPlayer) {
+            occupied.resize(Count(s));
+            for (size_t i = 0; i < occupied.size(); ++i) occupied[i] = Mach(s, i) != 0;
+        }
         Reason why;
         k = ((NativeBesideFn)(g_ib + rva))(s, &r, &why.s, 0);
         if (k == -2) { snprintf(out, n, "asked the host for it"); return 1; }
         if (k < 0) { why.Get(out, n, "the game would not deliver it"); return -1; }
+        if (nearPlayer) {
+            float x = 0, z = 0;
+            if ((size_t(k) < occupied.size() && occupied[k]) || !Mach(s, k) || !IsMineNow(s, k) || !MatchesRow(s, k, row))
+                fallback = "new machine unconfirmed, left at delivery spot";
+            else if (!PutNear(s, k, ref, x, z))
+                fallback = "no clear spot nearby, left at delivery spot";
+            Log("kit: bring %s slot %d near (%.1f, %.1f): %s (%.1f, %.1f)", row, k, ref.x, ref.z,
+                fallback ? fallback : "put down", x, z);
+        }
     } else {
         // from a seat the game only says "step out of the seat first": its own steps, put down beside your machine
         if (net::Online(s)) { snprintf(out, n, "get out of the machine first"); return -1; }
@@ -1181,7 +1214,8 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
     if (station && !ref.seated) there = Mach(s, k) && PutAtStation(s, k, ref);
     char cost[32] = "";
     if (fee > 0) snprintf(cost, sizeof cost, " \xC2\xB7 $%.0f", fee);
-    snprintf(out, n, "%s%s", !station ? "delivered beside you" : there ? "waiting at the station" : "no room at the station, beside you", cost);
+    if (fallback) snprintf(out, n, "%s%s", fallback, cost);
+    else snprintf(out, n, "%s%s", !station ? "delivered beside you" : there ? "waiting at the station" : "no room at the station, beside you", cost);
     Log("kit: %s delivered as machine %d (%s)%s, $%.2f, %d of %d vehicles", row, k, Mach(s, k) ? Name(Mach(s, k)).c_str() : "-",
         station ? " to the station" : "", fee, Vehicles(s), g_maxVehicles);
     return 1;
@@ -1194,9 +1228,7 @@ int NearestOf(uintptr_t s, const char* row, char* out, size_t n) {
     for (uint64_t i = 0, c = Count(s); i < c; i++) {
         const uintptr_t m = Mach(s, i);
         if (!m) continue;
-        const GStr* r = RowOf(s, i);
-        if (!r || !r->p || r->n != strlen(row) || memcmp(r->p, row, r->n)) continue;
-        if (!IsMineNow(s, i)) continue;
+        if (!IsMineNow(s, i) || !MatchesRow(s, i, row)) continue;
         if (here && ref.seated && ref.n == i) { inIt = true; continue; }
         if (const char* w = SendCheck(s, player, (int)i)) { no = w; continue; }
         alignas(32) double c4[4] = {};
