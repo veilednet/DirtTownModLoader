@@ -34,7 +34,7 @@ bool g_wanted[ML_EVENT_COUNT] = {};
 bool g_avail[ML_EVENT_COUNT] = {};
 
 // subscribers: appended on the loading thread, read on the game's threads (the count goes up after the slot is set)
-constexpr int kMax = 16;
+constexpr int kMax = 32;
 struct Sub { void* fn; char mod[40]; std::atomic<int> faults; std::atomic<bool> off; HMODULE owner; bool dead; };
 std::atomic<int> g_inflight{0};                          // callbacks running now (hot reload waits for 0)
 std::set<HMODULE> g_hookOwners;                           // code mods that used HookCall (never unloaded)

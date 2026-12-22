@@ -319,6 +319,15 @@ bool GetFoot(uintptr_t s, uint64_t n, Footprint& f) {
     return Mach(s, n) && Foot(s, n, 0, &f);
 }
 
+// Where a figure stands. From 27535554 on its own position is read (+0x1140): the routine used before is written for
+// machine bodies and can put a figure somewhere else.
+bool FigurePos(uintptr_t figure, double* c) {
+    if (SevOf(B)) { for (int i = 0; i < 3; ++i) c[i] = At<double>(figure + 0x1140 + 8 * i); return true; }
+    if (!Centre) return false;
+    Centre(c, figure);
+    return true;
+}
+
 // who things are brought to: the figure on foot, or the machine you sit in
 struct Ref { uint64_t n = 0; uintptr_t m = 0; double x = 0, z = 0; float yaw = 0; bool seated = false; };
 bool GetRef(uintptr_t s, Ref& r) {
@@ -343,7 +352,7 @@ bool GetRef(uintptr_t s, Ref& r) {
     }
     alignas(32) double c[4];
     if (r.seated) (*(void* (***)(double*, uintptr_t))r.m)[ml::PosSlot()](c, r.m);   // a machine's position (vtable, ml::PosSlot)
-    else Centre(c, r.m);                                                     // the figure's centre (0x19C9B60 is the figure's)
+    else if (!FigurePos(r.m, c)) return false;
     r.x = c[0]; r.z = c[2];
     return std::isfinite(r.x) && std::isfinite(r.z) && std::isfinite(r.yaw);
 }
@@ -1173,9 +1182,9 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
     if (!ref.seated) {
         const uint32_t rva = net::SpawnBesideRva();
         if (!rva) { snprintf(out, n, "the game's delivery was not found on this build"); return -1; }
-        // Staging4 tries the forward station first even for "Bring to me". Its other flag
-        // is dirtbike-only. Keep the game's paid order, then move only its new local slot.
-        const bool nearPlayer = B == &kC0b4 && !station && !net::Online(s);
+        // The game tries the forward station first even for "Bring to me" on foot (public 27535554 and staging4).
+        // Its other flag is dirtbike-only. Keep the game's paid order, then move only its new local slot.
+        const bool nearPlayer = !station && !net::Online(s);
         std::vector<uint8_t> occupied;
         if (nearPlayer) {
             occupied.resize(Count(s));
@@ -1187,12 +1196,19 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
         if (k < 0) { why.Get(out, n, "the game would not deliver it"); return -1; }
         if (nearPlayer) {
             float x = 0, z = 0;
-            if ((size_t(k) < occupied.size() && occupied[k]) || !Mach(s, k) || !IsMineNow(s, k) || !MatchesRow(s, k, row))
+            alignas(32) double at[4] = {};             // the getter writes four
+            const bool close = Mach(s, k) && SafeCentre(Mach(s, k), at) && std::hypot(at[0] - ref.x, at[2] - ref.z) <= kNearYou;
+            if (close) { x = float(at[0]); z = float(at[2]); }
+            else if ((size_t(k) < occupied.size() && occupied[k]) || !Mach(s, k) || !IsMineNow(s, k) || !MatchesRow(s, k, row))
                 fallback = "new machine unconfirmed, left at delivery spot";
             else if (!PutNear(s, k, ref, x, z))
                 fallback = "no clear spot nearby, left at delivery spot";
             Log("kit: bring %s slot %d near (%.1f, %.1f): %s (%.1f, %.1f)", row, k, ref.x, ref.z,
-                fallback ? fallback : "put down", x, z);
+                fallback ? fallback : close ? "already there" : "put down", x, z);
+        } else if (!station) {                            // online the game's own spot stays: say where it is
+            alignas(32) double at[4] = {};             // the getter writes four
+            if (Mach(s, k) && SafeCentre(Mach(s, k), at) && std::hypot(at[0] - ref.x, at[2] - ref.z) > kNearYou)
+                fallback = "delivered at the station";
         }
     } else {
         // from a seat the game only says "step out of the seat first": its own steps, put down beside your machine
@@ -1510,9 +1526,9 @@ std::uint32_t kit::bring::Catalog(const std::uint8_t** rows, std::uint32_t* stoc
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 bool kit::bring::FigureCentre(std::uintptr_t figure, double xyz[3]) {
-    if (!figure || !kbr::Centre) return false;
+    if (!figure) return false;
     alignas(32) double c[4] = {};
-    __try { kbr::Centre(c, figure); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { if (!kbr::FigurePos(figure, c)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) return false;
     xyz[0] = c[0]; xyz[1] = c[1]; xyz[2] = c[2];
     return true;

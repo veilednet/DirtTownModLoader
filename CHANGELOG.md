@@ -4,6 +4,9 @@
 
 - Added staging4 c0b48cb517ec (Steam 27601761). The public build and earlier profiles stay supported.
 - Updated F10 deliveries, station ownership, native events and extended Luau for staging4. SDK v5 is unchanged. Ported and tried in game by Darkwiiyou.
+- "Bring to me" on foot puts the machine next to you again, on public `8bc760ee0dcf` as well as staging4. The game delivers to the forward station first since December 19. In multiplayer the game's own spot stays and the menu says where the machine is.
+- `PlayerPos` on foot reads the figure's own position on `8bc760ee0dcf` and staging4.
+- Up to 32 callbacks per event for code mods, 16 before.
 - F10 is turned on once for anyone whose `mod_loader.ini` still has the `spawner = false` that 4.0.0 to 4.1.0 wrote on a clean install. Turn it off again and it stays off.
 - If the F10 menu runs into an error it closes with a note on screen and writes the place to `mods/modloader.log`. Before, it failed without a word.
 - `dt_check.py` knows the staging4 rows for wheels, frames, tracks, motors, gears, diffs, clutches and brakes, trailers with several axle lines and seat controls on a trailer.

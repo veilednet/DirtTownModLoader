@@ -133,7 +133,7 @@ text (like `snprintf`) and always end `out` with a 0.
 | `const char* loader_version` | this loader's version, `"4.0.1"` |
 | `uint8_t* game` | `dirttown.exe`'s base address in memory |
 | `void Log(const char* mod, const char* fmt, ...)` | a line in `mods\modloader.log`: `<mod>: <text>` (printf format, up to 1023 characters) |
-| `int Subscribe(const char* mod, int event, void* fn)` | be called at an event; 1 = done, 0 = not available (see above). Up to 16 subscribers per event |
+| `int Subscribe(const char* mod, int event, void* fn)` | be called at an event; 1 = done, 0 = not available (see above). Up to 32 subscribers per event (16 before 4.1.2) |
 | `int KeyHeld(const char* mod, const char* name)` | the hotkey setting `name` is down now (and the game's window is in front) |
 | `int KeyPressed(const char* mod, const char* name)` | it went down since the last time this mod asked about this name |
 | `int KeyName(const char* mod, const char* name, char* out, int n)` | the key as a short chip for on-screen text: `"PgUp"`, `"Alt+I"`; `""` when it is off |

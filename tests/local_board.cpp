@@ -8,7 +8,8 @@ namespace net {
 int Simulator(uintptr_t,uint64_t){return 0;}
 bool SimulatedHere(uintptr_t,uint64_t){return true;}
 uint32_t SpawnBesideRva(){return 1;}
-bool Online(uintptr_t){return false;}
+bool online=false;
+bool Online(uintptr_t){return online;}
 bool IsHost(uintptr_t){return true;}
 }
 using namespace kbr;
@@ -113,10 +114,12 @@ int main(){
     puts("PASS public and staging4 unlock, counted lists, several of a kind, foreign and refused machines");
     // The native order first puts the new machine at the station. Only the new, owned
     // slot may be moved, even if an older excavator of the same class is already on site.
+    for (auto build : {&k8bc7, &kC0b4}) {
     memset(scene,0,sizeof scene);
-    B=&kC0b4;
+    B=build;
     static uintptr_t slots[3],figures[8];
-    static uint8_t owners[3]={0,1,1};
+    static uint8_t owners[3];
+    owners[0]=0;owners[1]=owners[2]=1;
     static uint8_t excavator[0x2000],fresh[0x2000];
     slots[0]=m;slots[1]=uintptr_t(excavator);slots[2]=0;
     figures[2]=m;
@@ -126,11 +129,25 @@ int main(){
     };
     list(B->mach,slots);list(B->owner,owners);list(B->avatars,figures);
     FootMode=[](uintptr_t){return true;};
-    Centre=[](double* p,uintptr_t){p[0]=100;p[2]=200;return p;};
-    static const char* id="excavator";
-    RowOf=[](uintptr_t,uint64_t)->const void*{return id;};
-    static int orders=0,moves=0;
-    static bool clear=true;
+    // the figure's own position counts, not the routine for machine bodies
+    Centre=[](double* p,uintptr_t){p[0]=-9999;p[2]=-9999;return p;};
+    {double at[3]={100,30,200};memcpy(machine+0x1140,at,sizeof at);}
+    static const char* id;
+    id="excavator";
+    static GStr idString;
+    RowOf=[](uintptr_t,uint64_t)->const void*{
+        idString={id,strlen(id)};
+        return B==&kC0b4 ? (const void*)id : (const void*)&idString;
+    };
+    static int orders,moves;
+    static bool clear;
+    orders=moves=0;clear=true;
+    // where the game put it: at the station, 500 m off
+    static double stands[4];
+    stands[0]=600;stands[1]=30;stands[2]=200;
+    static uintptr_t table[40];
+    table[ml::PosSlot()]=uintptr_t(+[](double* p,uintptr_t){memcpy(p,stands,sizeof stands);return p;});
+    {uintptr_t t=uintptr_t(table);memcpy(fresh,&t,8);}
     NativeBesideFn order=[](uintptr_t,const NStr* r,void*,uint32_t flag){
         assert(!flag && !strcmp(r->p,"excavator"));
         ++orders;slots[2]=uintptr_t(fresh);return 2;
@@ -157,7 +174,15 @@ int main(){
     assert(moves==1 && strstr(note,"unconfirmed"));
     slots[2]=0;owners[2]=1;clear=false;bring();
     assert(orders==5 && moves==1 && strstr(note,"no clear spot"));
-    puts("PASS staging4 paid delivery, fresh slot, exact class, local owner and blocked ground");
+    clear=true;slots[2]=0;stands[0]=108;bring();                  // the game already put it beside you
+    assert(moves==1 && strstr(note,"beside you"));
+    slots[2]=0;stands[0]=600;net::online=true;bring();            // online its own spot stays, and is named
+    assert(moves==1 && strstr(note,"at the station"));
+    slots[2]=0;stands[0]=108;bring();
+    assert(moves==1 && strstr(note,"beside you"));
+    net::online=false;
+    }
+    puts("PASS public and staging4 paid delivery near you, already there, online, fresh slot, exact class, local owner and blocked ground");
     return 0;
 }
 namespace ml { void Toast(const char*){} }
