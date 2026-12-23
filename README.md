@@ -36,4 +36,8 @@ python -B tools\package.py
 
 The build stays under `build/v4/`. Packaging writes separate player and SDK ZIPs to `build/v4/release/`. See [runtime and test notes](docs/HOW_IT_WORKS.md) for additional local checks.
 
+## Helping out
+
+The community helps keep this up to date. Fixes, new game builds and features are welcome as pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 [License](LICENSE)
