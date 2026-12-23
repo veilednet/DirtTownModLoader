@@ -4,7 +4,7 @@ Anyone can help. Fork the repo, make a branch and open a pull request against `m
 
 ## What helps most
 
-- Support for a new game build
+- Play testing after a game update. Updates get done here first, so what helps is finding, fixing or adding what got missed
 - Fixes for open [issues](https://github.com/veilednet/DirtTownModLoader/issues)
 - Small features people ask for. For anything big open an issue first so nobody does work that cant go in
 
