@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.3
+
+- Added staging4 778e4f870e24 (Steam 27634278), the December 23 staging4 update. Public 8bc760ee0dcf, the earlier staging4 c0b48cb517ec and the older builds stay supported.
+- F10, events and extended Luau follow the new build. It keeps the account, the station's order, the rain and the mission's records in objects of their own, so `world.money`, `world.weather`, `world.jobs` and the station's list read them there.
+- SDK v5 is unchanged. Code mods that read game memory need their own update for this build.
+- Checked at start-up on every supported build. Not played in a site on the new build yet.
+
 ## 4.1.2
 
 - Added staging4 c0b48cb517ec (Steam 27601761). The public build and earlier profiles stay supported.
