@@ -11,6 +11,7 @@
 // refers to the string "dig.handles" and calls luaL_sandbox (a function that starts with a lua_pushnil call).
 // A new game build moves all of these, and the loader follows them.
 #include "luau_bridge.h"
+#include "site_field.h"
 #include <atomic>
 #include "net.h"
 #include "ml_api.h"
@@ -170,7 +171,32 @@ std::uint32_t LastDisp(std::uint32_t lo, std::uint32_t hi, const int* pat, int n
 // ---- the site's weather and clock: where they are on this build (the game's own "weather: tick ..." log line
 // reads them all off the site, just before it calls its log)
 struct SiteFields { bool ok = false; std::uint32_t money = 0, precip = 0, tick = 0, temp = 0, rain = 0, snow = 0, wet = 0, season = 0; } g_sf;
+void LogSiteFields() {
+    using site_field::Text;
+    Log("luau: world: money at site+%s%s", Text(g_sf.money).s, g_sf.money ? "" : " (not found: world.money is off)");
+    Log("luau: world: falling flag +%s%s", Text(g_sf.precip).s, g_sf.precip ? "" : " (not found: set_weather cannot start snow or rain)");
+    Log("luau: world: site tick +%s, temperature +%s, rain +%s, snowfall +%s, wetness +%s, season +%s%s", Text(g_sf.tick).s,
+        Text(g_sf.temp).s, Text(g_sf.rain).s, Text(g_sf.snow).s, Text(g_sf.wet).s, Text(g_sf.season).s,
+        g_sf.ok ? "" : ": NOT all found, world.weather is off");
+}
 void FindSiteFields() {
+    // Staging4 27634278: the account and the rain are objects of their own (the sale's and the weather log's code)
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "778e4f870e24")) {
+        using site_field::Via;
+        if (g_textHi > 0x1212000 && !memcmp(g_ib + 0xF65E61, "\x48\x8B\x83\x58\xE0\x00\x00", 7) &&      // mov rax, [rbx+0xE058]
+            !memcmp(g_ib + 0xF65E96, "\xC5\xFB\x11\x48\x68", 5))                                        // vmovsd [rax+0x68], xmm1
+            g_sf.money = Via(0xE058, 0x68);
+        if (g_textHi > 0x1212000 && !memcmp(g_ib + 0xEFBCD3, "\x48\x8B\xAB\x08\x08\x00\x00", 7) &&      // mov rbp, [rbx+0x808]
+            !memcmp(g_ib + 0xEFBD3E, "\xC5\xCA\x5A\x5D\x04\x0F\xB6\x45\x1C\xC5\xCA\x5A\x83\xAC\x07\x00\x00", 17) &&
+            !memcmp(g_ib + 0xEFBD53, "\xC5\xCA\x5A\x45\x00", 5) && !memcmp(g_ib + 0xEFBD5C, "\xC5\xCA\x5A\x83\xB4\x07\x00\x00", 8) &&
+            !memcmp(g_ib + 0x121166F, "\x44\x88\x92\xEC\x00\x00\x00", 7) && !memcmp(g_ib + 0xEFBC3B, "\x8B\x93\x04\x2C\x01\x00", 6)) {
+            g_sf.temp = 0x7B4; g_sf.snow = 0x7AC; g_sf.tick = 0x12C04;
+            g_sf.rain = Via(0x808, 0); g_sf.wet = Via(0x808, 4); g_sf.season = Via(0x808, 0x1C); g_sf.precip = Via(0x808, 0xEC);
+            g_sf.ok = true;
+        }
+        LogSiteFields();
+        return;
+    }
     std::uint32_t lea = LeaOfPrefix("weather: tick %d, %s, temperature");
     if (!lea) { Log("luau: world: the game's weather line was not found: no world.weather / world.tick"); return; }
     std::uint32_t lo = lea > 0xA0 ? lea - 0xA0 : lea;
@@ -212,11 +238,8 @@ void FindSiteFields() {
                 if (d > 0x1000 && d < 0x100000) { g_sf.money = d; break; }
             }
     }
-    Log("luau: world: money at site+0x%X%s", g_sf.money, g_sf.money ? "" : " (not found: world.money is off)");
-    Log("luau: world: falling flag +0x%X%s", g_sf.precip, g_sf.precip ? "" : " (not found: set_weather cannot start snow or rain)");
     g_sf.ok = sane(g_sf.temp) && sane(g_sf.rain) && sane(g_sf.snow) && sane(g_sf.wet) && sane(g_sf.season) && sane(g_sf.tick);
-    Log("luau: world: site tick +0x%X, temperature +0x%X, rain +0x%X, snowfall +0x%X, wetness +0x%X, season +0x%X%s",
-        g_sf.tick, g_sf.temp, g_sf.rain, g_sf.snow, g_sf.wet, g_sf.season, g_sf.ok ? "" : ": NOT all found, world.weather is off");
+    LogSiteFields();
 }
 
 
@@ -286,6 +309,13 @@ void FindSession() {
             g_ss.owners=0x13A78;
         if (!memcmp(g_ib+0xCE7870,"\x53\x48\x83\xEC\x50\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\x70\x41\x01\x00",20))
             g_ss.spawnBeside=0xCE7870;
+    }
+    // Staging4 27634278: the machine step compares its simulator with the local player; the spawn reads the request object first.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "778e4f870e24") && g_textHi>0xF90E00 &&
+        !memcmp(g_ib+0xDDED7C,"\x48\x8B\xB1\x58\x1A\x01\x00\x49\x89\xCA\x48\x89\xD3\x4D\x89\xC3\x80\xB9\xE0\x21\x01\x00\x00",23) &&
+        !memcmp(g_ib+0xF90DE3,"\x48\x8B\x83\x38\x1B\x01\x00",7) && !memcmp(g_ib+0xF90D2B,"\x44\x8B\x83\x34\x1B\x01\x00",7)) {
+        g_ss.online=0x121E0; g_ss.player=0x11B34; g_ss.owners=0x11B38;
+        g_ss.spawnBeside=0xDDED70;
     }
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
@@ -488,7 +518,7 @@ int LibControlled(void* L) {
 // ---- `world`: the site, read only
 bool ReadSite(std::uint32_t off, void* out, std::size_t n) {
     if (!g_site || !off) return false;
-    __try { memcpy(out, (const void*)(g_site + off), n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { memcpy(out, (const void*)site_field::Where(g_site, off), n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 int WorldTick(void* L) {
     std::int32_t t = 0;
@@ -517,10 +547,10 @@ void ApplyWeather() {
     if (!g_wh.on || !g_site || !g_sf.ok) return;
     std::uint32_t off[4] = { g_sf.temp, g_sf.rain, g_sf.snow, g_sf.wet };
     __try {
-        for (int i = 0; i < 4; i++) if (g_wh.has[i]) *(float*)(g_site + off[i]) = g_wh.v[i];
-        if (g_wh.has[4]) *(std::uint8_t*)(g_site + g_sf.season) = g_wh.season;
+        for (int i = 0; i < 4; i++) if (g_wh.has[i]) *(float*)site_field::Where(g_site, off[i]) = g_wh.v[i];
+        if (g_wh.has[4]) *(std::uint8_t*)site_field::Where(g_site, g_sf.season) = g_wh.season;
         if (g_sf.precip && (g_wh.has[1] || g_wh.has[2]))
-            *(std::uint8_t*)(g_site + g_sf.precip) = (g_wh.has[1] && g_wh.v[1] > 0) || (g_wh.has[2] && g_wh.v[2] > 0);
+            *(std::uint8_t*)site_field::Where(g_site, g_sf.precip) = (g_wh.has[1] && g_wh.v[1] > 0) || (g_wh.has[2] && g_wh.v[2] > 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_wh.on = false; }
 }
 // world.set_weather{ temperature, rain, snowfall, wetness, season } holds those (the rest stays the game's);
@@ -584,7 +614,7 @@ int WorldAddMoney(void* L) {
     if (GuestRefused("world.add_money")) { L_.pushnil(L); return 1; }
     if (!std::isfinite(add) || !g_sf.money || !ReadSite(g_sf.money, &v, 8)) { L_.pushnil(L); return 1; }
     v += add;
-    __try { *(double*)(g_site + g_sf.money) = v; } __except (EXCEPTION_EXECUTE_HANDLER) { L_.pushnil(L); return 1; }
+    __try { *(double*)site_field::Where(g_site, g_sf.money) = v; } __except (EXCEPTION_EXECUTE_HANDLER) { L_.pushnil(L); return 1; }
     Log("luau: world.add_money(%.2f): balance %.2f", add, v);
     L_.pushnumber(L, v); return 1;
 }
@@ -837,6 +867,7 @@ static bool NearAdd1E0(std::uint32_t i) {
     for (std::uint32_t k = i - 20; k < i; k++) if (!memcmp(g_ib + k, "\x48\x05\xE0\x01\x00\x00", 6) || !memcmp(g_ib + k, "\x48\x81\xC2\xE0\x01\x00\x00", 7)) return true;
     return false;
 }
+extern std::uint32_t g_doneRecs;
 void FindJobs() {
     std::uint32_t l = LeaOfPrefix("mission: task %zu, %s, %s at tick"), b = 0, e = 0;
     if (!l || !FuncOf(l, &b, &e)) return;
@@ -848,6 +879,18 @@ void FindJobs() {
             !memcmp(g_ib+0xE2CB20, "\x48\x8B\x8B\xD0\x45\x01\x00", 7) &&
             !memcmp(g_ib+0xE2CB60, "\x48\x83\xC0\x14\x48\x81\xC2\x68\x01\x00\x00\x48\x81\xC1\xA0\x00\x00\x00", 18))
             g_jobs = {0x56A0, 0x145D0, 0x168, 0xC8};
+        return;
+    }
+    // Staging4 27634278: the same task records; their states and done records sit in the mission's own object.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "778e4f870e24")) {
+        if (b <= 0xF44B44 && e >= 0xF47BED &&
+            !memcmp(g_ib+0xF44B44, "\x48\x8B\xB1\x28\x0B\x00\x00\x48\x8B\xB9\x58\x41\x00\x00\x48\x8B\x86\xE8\x01\x00\x00", 21) &&
+            !memcmp(g_ib+0xF45864, "\x48\x69\xC2\x68\x01\x00\x00\x48\x03\x83\x50\x41\x00\x00", 14) &&
+            !memcmp(g_ib+0xF47BB9, "\x48\x8B\x8E\xE0\x01\x00\x00\x80\x3C\xC1\x00", 11) &&
+            !memcmp(g_ib+0xF40552, "\x48\x8B\xB9\x28\x0B\x00\x00\x48\x8B\x81\x58\x41\x00\x00\x48\x39\x87\x30\x01\x00\x00", 21)) {
+            g_jobs = {0x4150, site_field::Via(0xB28, 0x1E0), 0x168, 0xC8};
+            g_doneRecs = site_field::Via(0xB28, 0x128);
+        }
         return;
     }
     // the task list: "imul rax, rdx, 0x1E0; add rax, [rbx + disp32]" (48 69 C2 E0 01 00 00 48 03 83 disp)
@@ -883,7 +926,7 @@ std::uint32_t g_claimFn = 0, g_doneRecs = 0;
 std::uint64_t SiteList(std::uint32_t off, std::size_t itemSize, std::uintptr_t* first) {
     *first = 0;
     if (!off || !g_site) return 0;
-    __try { return ml::ListOf(g_site + off, itemSize, first); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    __try { const std::uintptr_t at = site_field::Where(g_site, off); return at ? ml::ListOf(at, itemSize, first) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 int JobIndex(const char* want) {
     std::uintptr_t tb = 0;
@@ -1166,6 +1209,13 @@ void FindTerrainEdit() {
         !memcmp(g_ib+0x8F0738,"\xE8\xA3\xFA\xFF\xFF",5)) {
         g_setCell=0x8F01E0;
         g_gridOff=0x3198;
+    }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"778e4f870e24") &&
+        g_getCell==0x8DD630 && !g_gridShift && g_textHi>0x8F8200 &&
+        !memcmp(g_ib+0x8F7CA0,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x8F81F8,"\xE8\xA3\xFA\xFF\xFF",5)) {
+        g_setCell=0x8F7CA0;
+        g_gridOff=0x1C48;
     }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");
@@ -1940,9 +1990,9 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
                 }
             }
         }
-        Log("luau: world.complete_job: game+0x%X, done records site+0x%X%s", g_claimFn, g_doneRecs, g_claimFn ? "" : " (not found: off)");
+        Log("luau: world.complete_job: game+0x%X, done records site+%s%s", g_claimFn, site_field::Text(g_doneRecs).s, g_claimFn ? "" : " (not found: off)");
     }
-    Log("luau: world.jobs: tasks at site+0x%X, state at site+0x%X%s", g_jobs.tasks, g_jobs.state, g_jobs.tasks ? "" : " (not found: world.jobs is empty)");
+    Log("luau: world.jobs: tasks at site+%s, state at site+%s%s", site_field::Text(g_jobs.tasks).s, site_field::Text(g_jobs.state).s, g_jobs.tasks ? "" : " (not found: world.jobs is empty)");
     {   // the game's machine removal: the function with "remove: %s%s at tick"
         std::uint32_t l = LeaOfPrefix("remove: %s%s at tick"), b = 0, e = 0;
         if (l && FuncOf(l, &b, &e)) g_removeFn = b;

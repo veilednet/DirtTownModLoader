@@ -86,7 +86,7 @@ static std::set<std::string> g_seen;
 static std::string U8(const fs::path& p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
 static std::string Lower(std::string s) { for (auto& c : s) { c = (char)tolower((unsigned char)c); if (c == '\\') c = '/'; } return s; }
 
-#define LOADER_VERSION "4.1.2"
+#define LOADER_VERSION "4.1.3"
 static const char kVersionMark[] = "DT-MOD-LOADER-VERSION=" LOADER_VERSION ";";
 
 // Sites a mod ships (mods/<mod>/sites/<site>/<site>.toml) are copied into every player profile's sites

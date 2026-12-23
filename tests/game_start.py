@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
 
             if name in ('default','spawner','all'):
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
-                if '8bc760ee0dcf' in log or 'c0b48cb517ec' in log:
+                if any(id in log for id in ('8bc760ee0dcf','c0b48cb517ec','778e4f870e24')):
                     assert 'delivery prices: yes' in log and 'not what was expected' not in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
@@ -78,8 +78,21 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'trees at site+0x10960, 0x2E0 each, body +0x2C4, physics site+0x4A40, removal game+0x1218FE0' in log, log
                 elif 'c0b48cb517ec' in log.split(',')[0]:
                     assert 'trees at site+0xF0A0, 0x300 each, body +0x2E4, physics site+0x4260, removal game+0x11A5370 (with a reason)' in log, log
+                elif '778e4f870e24' in log.split(',')[0]:
+                    assert 'trees at site+0xDA70, 0x300 each, body +0x2E4, physics site+0x2D10, removal game+0x11D5570 (with a reason)' in log, log
                 else:
                     assert 'world.logs is off' in log, log
+                if 'Dirt Town 0.2.0 778e4f870e24' in log:
+                    assert 'money at site+0xE058->0x68' in log and 'falling flag +0x808->0xEC' in log, log
+                    assert 'rain +0x808->0x0, snowfall +0x7AC, wetness +0x808->0x4, season +0x808->0x1C' in log and 'NOT all found' not in log, log
+                    assert 'get cell +0x8DD630, set cell +0x8F7CA0, grid fields +0x0' in log, log
+                    assert 'tasks at site+0x4150, state at site+0xB28->0x1E0' in log, log
+                    assert 'world.complete_job: game+0xF40530, done records site+0xB28->0x128' in log, log
+                    assert 'world.remove: game+0x1043080' in log, log
+            if 'Dirt Town 0.2.0 778e4f870e24' in log:
+                assert 'not verified' not in log and 'not what was expected' not in log, log
+                assert 'catalog yes with 34 stock rows' in log, log
+                assert 'simulators site+0x11B38, spawn beside game+0xDDED70' in log, log
             if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
                 assert 'local station insertion not verified' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log

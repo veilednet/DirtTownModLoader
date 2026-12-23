@@ -2,8 +2,15 @@
 
 ## Not released yet
 
-- Extended Luau: `world.logs([position, radius])` lists the felled trees and logs with their place, weight and species, and `world.remove_log(id)` takes one off the site (single player only). On `8bc760ee0dcf` and `c0b48cb517ec`. Asked for by MaxTheCarpenter. Not tried in a running site yet.
+- Extended Luau: `world.logs([position, radius])` lists the felled trees and logs with their place, weight and species, and `world.remove_log(id)` takes one off the site (single player only). On `8bc760ee0dcf`, `c0b48cb517ec` and `778e4f870e24`. Asked for by MaxTheCarpenter. Not tried in a running site yet.
 - Extended Luau: changes a script asked for in the last frame of a site (`world.move`, `world.remove`, `world.complete_job`, `world.remove_log`) are dropped when that site closes, so they cant reach the next site.
+
+## 4.1.3
+
+- Added staging4 778e4f870e24 (Steam 27634278), the December 23 staging4 update. Public 8bc760ee0dcf, the earlier staging4 c0b48cb517ec and the older builds stay supported.
+- F10, events and extended Luau follow the new build. It keeps the account, the station's order, the rain and the mission's records in objects of their own, so `world.money`, `world.weather`, `world.jobs` and the station's list read them there.
+- SDK v5 is unchanged. Code mods that read game memory need their own update for this build.
+- Checked at start-up on every supported build. Not played in a site on the new build yet.
 
 ## 4.1.2
 

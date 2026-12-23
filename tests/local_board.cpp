@@ -58,20 +58,31 @@ int main(){
     puts("PASS staging3 local station ownership, duplicate, foreign, world, online and unknown rows");
 
     // Both builds use counted lists, but only staging4 passes a length-first view to unlock.
-    for (auto build : {&k8bc7, &kC0b4}) {
+    for (auto build : {&k8bc7, &kC0b4, &k778e}) {
         B=build;
         board.clear();
         OwnGame=[](uintptr_t, const void* args, bool announce, int player) {
             assert(!announce && player==-1);
             uintptr_t words[2];memcpy(words,args,sizeof words);
-            int len=B==&kC0b4 ? 0 : 1;
+            int len=Staging4(B) ? 0 : 1;
             assert(words[len]==5 && !memcmp((const void*)words[1-len],"truck",5));
             board.insert("truck");
         };
+        // 27634278 keeps the owned rows in an object the site points to: without it nothing is owned or taken
+        static uint64_t account[32];
+        const bool via=site_field::Where(1<<20,0)==1<<20 && (B->owned & site_field::kVia);
+        assert(via==(B==&k778e));
+        if (via) {
+            memset(scene+site_field::Pointer(B->owned),0,8);
+            assert(!OwnedSet(site) && !IsOwned(site,"truck") && !Unown(site,"truck"));
+        }
+        auto accountOn=[&]{if(via){auto p=uintptr_t(account);memcpy(scene+site_field::Pointer(B->owned),&p,8);
+            assert(OwnedSet(site)==p);}};
+        accountOn();
         assert(OwnBody(site,"truck") && board.count("truck"));
         assert(SevOf(B) && SevOf(B)->max==20);
         static uint8_t two[2][0x2000];
-        memset(scene,0,sizeof scene);board.clear();
+        memset(scene,0,sizeof scene);board.clear();accountOn();
         uintptr_t both[2]={uintptr_t(two[0]),uintptr_t(two[1])};
         uint8_t st2[2]={2,2},ow2[2]={2,1};
         auto counted=[&](unsigned off,const void* ptr,uint64_t n){memcpy(scene+off,&ptr,8);memcpy(scene+off+8,&n,8);memcpy(scene+off+16,&n,8);};
@@ -83,7 +94,7 @@ int main(){
         int32_t seat=-1;memcpy(scene+B->seat,&seat,4);
         OnFootOff();
         RowOf=[](uintptr_t,uint64_t)->const void*{
-            return B==&kC0b4 ? (const void*)lowboy.p : (const void*)&lowboy;
+            return Staging4(B) ? (const void*)lowboy.p : (const void*)&lowboy;
         };
         static int refused;
         refused=-1;
@@ -99,7 +110,7 @@ int main(){
         Unlink=[](uintptr_t node,uintptr_t){assert(board.erase("mod_lowboy")==1);return node;};
         StrDtor=[](uintptr_t){};
         Free=[](void*,uint64_t){};
-        *(uint64_t*)(scene+B->owned+0x28)=1;
+        *(uint64_t*)(OwnedSet(site)+0x28)=1;
         SendOne=[](uintptr_t s,int i,void*) {
             assert(i==0 || i==1);
             At<uintptr_t*>(s+B->mach)[i]=0;
@@ -108,13 +119,13 @@ int main(){
         assert(RemoveNearest(site,"mod_lowboy",why,sizeof why) && !both[0] && both[1]);
         assert(board.count("mod_lowboy"));
         assert(RemoveNearest(site,"mod_lowboy",why,sizeof why) && !both[1]);
-        assert(!board.count("mod_lowboy"));
+        assert(!board.count("mod_lowboy") && !*(uint64_t*)(OwnedSet(site)+0x28));
         uint64_t wild=1u<<20;memcpy(scene+B->mach+8,&wild,8);assert(!Count(site));
     }
     puts("PASS public and staging4 unlock, counted lists, several of a kind, foreign and refused machines");
     // The native order first puts the new machine at the station. Only the new, owned
     // slot may be moved, even if an older excavator of the same class is already on site.
-    for (auto build : {&k8bc7, &kC0b4}) {
+    for (auto build : {&k8bc7, &kC0b4, &k778e}) {
     memset(scene,0,sizeof scene);
     B=build;
     static uintptr_t slots[3],figures[8];
@@ -137,7 +148,7 @@ int main(){
     static GStr idString;
     RowOf=[](uintptr_t,uint64_t)->const void*{
         idString={id,strlen(id)};
-        return B==&kC0b4 ? (const void*)id : (const void*)&idString;
+        return Staging4(B) ? (const void*)id : (const void*)&idString;
     };
     static int orders,moves;
     static bool clear;
