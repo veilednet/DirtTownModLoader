@@ -1,0 +1,10 @@
+name: Idea
+description: Something you want added
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you want and what would you use it for
+    validations:
+      required: true

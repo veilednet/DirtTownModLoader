@@ -1,0 +1,28 @@
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: build
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source only, no built files
+        shell: bash
+        run: |
+          if git ls-files | grep -iE '\.(dll|exe|zip|7z|rar|lib|obj|pdb|msi|scr)$'; then
+            echo "Built files do not belong in the repo"; exit 1
+          fi
+      - name: Build and test
+        shell: cmd
+        run: tests\run.bat
