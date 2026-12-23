@@ -21,7 +21,8 @@ struct GaugeOut { float frac; char label[64]; char value[24]; };
 int Gauges(GaugeOut* out, int max);                     // loader.gauge bars now up
 void Flush();                                           // write the store's changed files now (game exit)   // loader.marker labels on screen, from the frame
 int CompleteNow(std::uintptr_t site, const char* name);   // world.complete_job, from the frame
-int RemoveLogNow(std::uintptr_t site, const char* id);   // world.remove_log, from the frame
+int RemoveLogNow(std::uintptr_t site, const char* id, float x, float y, float z);   // world.remove_log, from the frame: only when it still lies there
+void DropSiteRequests();                                // the site closed: forget the changes asked for on it
 int RemoveNow(std::uintptr_t site, const char* name);   // world.remove, from the frame
 bool TakeSpawn(char* item, int n, bool* station, float* move);   // move[4]: a world.move when move[0] != 0   // a script's loader.spawn, for the spawner
 void SetSite(std::uintptr_t site);                       // the site of the last tick (loader.player_pos, loader.controlled)

@@ -774,6 +774,12 @@ std::int64_t LogIndex(std::uintptr_t site, std::uint32_t id) {
     for (std::uint64_t i = 0; i < n; i++) if (FelledBody(first + (std::uintptr_t)i * g_lf.stride) == id) return (std::int64_t)i;
     return -1;
 }
+bool LogById(std::uintptr_t site, std::uint32_t id, LogRead* r) {
+    std::uintptr_t first = 0;
+    std::int64_t i = LogIndex(site, id);
+    if (i < 0 || (std::uint64_t)i >= TreeCount(site, &first)) return false;
+    return ReadLog(site, first + (std::uintptr_t)i * g_lf.stride, id, r);
+}
 // world.remove_log(id): that felled tree or log off the site in the next frame, through the removal the game uses for
 // one that fell off the map. True once for each log. Not in a session: before staging4 the game does not tell the
 // other players about this removal
@@ -784,13 +790,14 @@ int WorldRemoveLog(void* L) {
         if (!told) Log("luau: world.remove_log: not done in a multiplayer session");
         told = true; L_.pushboolean(L, 0); return 1;
     }
-    if (!(v >= 0 && v < 4294967295.0) || LogIndex(g_site, (std::uint32_t)v) < 0) { L_.pushboolean(L, 0); return 1; }
+    LogRead at;
+    if (!(v >= 0 && v < 4294967295.0) || !LogById(g_site, (std::uint32_t)v, &at)) { L_.pushboolean(L, 0); return 1; }
     char id[16]; snprintf(id, sizeof id, "%u", (std::uint32_t)v);
     if (!g_spawnCsInit) { InitializeCriticalSection(&g_spawnCs); g_spawnCsInit = true; }
     EnterCriticalSection(&g_spawnCs);
     bool ok = g_spawns.size() < 8;
     for (auto& q : g_spawns) if (q.move == 4 && q.item == id) ok = false;      // asked for already
-    if (ok) { SpawnReq r{ id, false, 4 }; g_spawns.push_back(r); }
+    if (ok) { SpawnReq r{ id, false, 4, at.pos[0], at.pos[2], at.pos[1] }; g_spawns.push_back(r); }     // yaw = its height
     LeaveCriticalSection(&g_spawnCs);
     L_.pushboolean(L, ok);
     return 1;
@@ -1675,10 +1682,19 @@ std::uint32_t SpawnBesideRva() { return g_ss.spawnBeside; }
 }  // namespace net
 
 namespace luau {
+// the site is gone: what was asked for on it (move, remove, complete, remove_log) must not reach the next one, where a
+// name or an id can be something else. loader.spawn stays, a script can ask for one while its site still loads
+void DropSiteRequests() {
+    if (!g_spawnCsInit) return;
+    EnterCriticalSection(&g_spawnCs);
+    std::size_t n = std::erase_if(g_spawns, [](const SpawnReq& q) { return q.move != 0; });
+    LeaveCriticalSection(&g_spawnCs);
+    if (n) Log("luau: %zu change(s) asked for on a site that closed: dropped", n);
+}
 void SetSite(std::uintptr_t site) {
     bool changed = site != g_site;
     if (!g_ready) { g_site = site; return; }
-    if (changed) { g_wh = {}; g_held.clear(); g_siteAt = GetTickCount64(); }
+    if (changed) { g_wh = {}; g_held.clear(); g_siteAt = GetTickCount64(); DropSiteRequests(); }
     g_site = site;
     if (g_watchEvents.load(std::memory_order_relaxed)) {
         __try { EvPoll(site, changed); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -1779,9 +1795,14 @@ int RemoveNow(std::uintptr_t site, const char* name) {
     }
     return 0;
 }
-int RemoveLogNow(std::uintptr_t site, const char* id) {
-    std::int64_t i = LogIndex(site, (std::uint32_t)strtoul(id, nullptr, 10));
-    if (i < 0) { Log("luau: world.remove_log(%s): gone already", id); return 0; }
+int RemoveLogNow(std::uintptr_t site, const char* id, float x, float y, float z) {
+    std::uint32_t body = (std::uint32_t)strtoul(id, nullptr, 10);
+    std::int64_t i = LogIndex(site, body);
+    LogRead r;
+    if (i < 0 || !LogById(site, body, &r)) { Log("luau: world.remove_log(%s): gone already", id); return 0; }
+    // the same id somewhere else is another log (a new site can even get the old one's address)
+    float dx = r.pos[0] - x, dy = r.pos[1] - y, dz = r.pos[2] - z;
+    if (!(dx * dx + dy * dy + dz * dz <= 25.0f)) { Log("luau: world.remove_log(%s): not the log that was asked for, left alone", id); return 0; }
     __try { ((void (*)(std::uintptr_t, std::uint64_t, std::uint32_t))(Base() + g_lf.removeFn))(site, (std::uint64_t)i, 2); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("luau: world.remove_log(%s): failed, world.logs is off now", id); g_lf.ok = false; return -1; }
     Log("luau: world.remove_log(%s): removed", id);
