@@ -839,6 +839,7 @@ void FrameImpl(std::uintptr_t site) {
         char item[64]; bool station = false; float mv[4];
         while (site && luau::TakeSpawn(item, sizeof item, &station, mv)) {
             if (mv[0] == 3) { luau::CompleteNow(site, item); continue; }
+            if (mv[0] == 4) { luau::RemoveLogNow(site, item); continue; }
             if (mv[0] == 2) { luau::RemoveNow(site, item); continue; }
             if (mv[0] != 0) { kit::bring::MoveTo(site, item, mv[1], mv[2], mv[3]); continue; }
             if (g_light) g_catalog.Refresh(site, Log, true);

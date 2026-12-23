@@ -74,6 +74,12 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'get cell +0x8D5B70, set cell +0x8F01E0, grid fields +0x0' in log, log
                     assert 'tasks at site+0x56A0, state at site+0x145D0' in log, log
                     assert 'done records site+0x1D28' in log, log
+                if '8bc760ee0dcf' in log.split(',')[0]:
+                    assert 'trees at site+0x10960, 0x2E0 each, body +0x2C4, physics site+0x4A40, removal game+0x1218FE0' in log, log
+                elif 'c0b48cb517ec' in log.split(',')[0]:
+                    assert 'trees at site+0xF0A0, 0x300 each, body +0x2E4, physics site+0x4260, removal game+0x11A5370 (with a reason)' in log, log
+                else:
+                    assert 'world.logs is off' in log, log
             if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
                 assert 'local station insertion not verified' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log

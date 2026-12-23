@@ -641,6 +641,160 @@ int LoaderSpawn(void* L) {
     L_.pushboolean(L, ok);
     return 1;
 }
+// ---- felled trees and logs. The site keeps every tree in one list (first item, count): its species, a standing byte,
+// a byte for "a bare log" next to it, and its body in the physics. The places come from three of the game's own log
+// lines, and what two of them both show has to agree. Any miss leaves world.logs and world.remove_log off.
+struct LogFields { bool ok = false; std::uint32_t trees = 0, stride = 0, standing = 0, bare = 0, body = 0, species = 0, speciesStride = 0,
+                   phys = 0, boundsFn = 0, massFn = 0, removeFn = 0; bool reason = false; } g_lf;
+bool At(std::uint32_t i, const char* bytes, std::size_t n) { return i >= g_textLo && i + n <= g_textHi && !memcmp(g_ib + i, bytes, n); }
+std::uint32_t U32(std::uint32_t i) { std::uint32_t v; memcpy(&v, g_ib + i, 4); return v; }
+std::uint32_t CallAt(std::uint32_t i) { return i + 5 + U32(i + 1); }
+bool FindLogFields(LogFields& f) {
+    std::uint32_t dump = LeaOfPrefix("trees %zu standing"), crown = LeaOfPrefix("tick %d a %s sheds its crown: its limbs are crushed"),
+        gone = LeaOfPrefix("tick %d a felled %s is gone off the map"), b = 0, e = 0;
+    if (!dump || !crown || !gone || !FuncOf(gone, &b, &e)) return false;
+    // the crash dump counts the list: mov rdx, [r15 + list]; movzx r11d, [rdx + standing]; add rdx, size;
+    // movzx r11d, [rdx - (size - bare)]
+    std::uint32_t count = 0;
+    for (std::uint32_t i = dump - 0x90; i < dump; i++) {
+        if (At(i, "\x4D\x8B\x87", 3)) count = U32(i + 3);
+        if (At(i, "\x49\x8B\x97", 3)) f.trees = U32(i + 3);
+        if (At(i, "\x44\x0F\xB6\x9A", 4) && At(i + 8, "\x48\x81\xC2", 3)) {
+            f.standing = U32(i + 4); f.stride = U32(i + 11);
+            for (std::uint32_t j = i + 15; j < i + 0x20; j++)
+                if (At(j, "\x44\x0F\xB6\x9A", 4)) { f.bare = f.stride + U32(j + 4); break; }
+        }
+    }
+    // the shed crown weighs the log: mov edx, [rbp + body]; lea rcx, [rdi + physics]; call mass
+    for (std::uint32_t i = crown - 0x40; i < crown; i++)
+        if (At(i, "\x8B\x95", 2) && At(i + 6, "\x48\x8D\x8F", 3) && g_ib[i + 13] == 0xE8) {
+            f.body = U32(i + 2); f.phys = U32(i + 9); f.massFn = CallAt(i + 13);
+        }
+    // off the map: mov r8d, [rdi + body]; lea rdx, [rbx + physics]; lea rcx, [rsp + n]; call bounds
+    std::uint32_t body = 0, phys = 0;
+    for (std::uint32_t i = b; i + 24 < gone; i++)
+        if (At(i, "\x44\x8B\x87", 3) && At(i + 7, "\x48\x8D\x93", 3) && At(i + 14, "\x48\x8D\x4C\x24", 4) && g_ib[i + 19] == 0xE8) {
+            body = U32(i + 3); phys = U32(i + 10); f.boundsFn = CallAt(i + 19);
+        }
+    // then its log line reads the species' name, and the tree goes: (site, index), from staging4 on with a reason (2)
+    std::uint32_t i = gone + 7;
+    if (!At(i, "\x48\x69\xC0", 3) || !At(i + 7, "\x48\x03\x83", 3) || !At(i + 14, "\x4C\x8B\x00\xE8", 4)) return false;
+    f.speciesStride = U32(i + 3); f.species = U32(i + 10);
+    i += 22;
+    if (At(i, "\x41\xB8\x02\x00\x00\x00", 6)) { f.reason = true; i += 6; }
+    if (!At(i, "\x48\x89\xF2\x48\x89\xD9\xE8", 7)) return false;
+    f.removeFn = CallAt(i + 6);
+    // the removal takes one off the same list's count
+    std::uint32_t rb = 0, re = 0; bool same = false;
+    if (!InText(f.removeFn) || !FuncOf(f.removeFn, &rb, &re) || rb != f.removeFn) return false;
+    for (std::uint32_t k = rb; k + 7 <= re; k++) if (At(k, "\x48\x89\x83", 3) && U32(k + 3) == f.trees + 8) same = true;
+    auto fn = [](std::uint32_t a) { return InText(a) && FuncAt(a, nullptr); };
+    return same && f.trees >= 0x1000 && f.trees < 0x40000 && count == f.trees + 8 && f.stride >= 0x200 && f.stride < 0x1000 &&
+        f.standing && f.bare == f.standing + 1 && f.bare < f.stride && f.body && f.body == body && f.body + 4 <= f.stride &&
+        f.phys && f.phys == phys && f.species && f.species < 0x40000 && f.speciesStride < 0x1000 && fn(f.massFn) && fn(f.boundsFn);
+}
+void FindLogs() {
+    LogFields f;
+    if (FindLogFields(f)) { g_lf = f; g_lf.ok = true; }
+    Log("luau: world.logs: trees at site+0x%X, 0x%X each, body +0x%X, physics site+0x%X, removal game+0x%X%s%s", g_lf.trees, g_lf.stride,
+        g_lf.body, g_lf.phys, g_lf.removeFn, g_lf.reason ? " (with a reason)" : "", g_lf.ok ? "" : " (not found: world.logs is off)");
+}
+struct LogRead { std::uint32_t id; float pos[3], mass; bool bare; char species[48]; };
+// how many trees the site has, standing ones too; *first = the first one
+std::uint64_t TreeCount(std::uintptr_t site, std::uintptr_t* first) {
+    __try {
+        *first = *(std::uintptr_t*)(site + g_lf.trees);
+        std::uint64_t n = *(std::uint64_t*)(site + g_lf.trees + 8);
+        return *first && n < 1000000 ? n : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+// the body of a tree that lies on the ground, 0xFFFFFFFF for one that stands or has none
+std::uint32_t FelledBody(std::uintptr_t t) {
+    __try { return *(std::uint8_t*)(t + g_lf.standing) ? 0xFFFFFFFFu : *(std::uint32_t*)(t + g_lf.body); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0xFFFFFFFFu; }
+}
+bool ReadLog(std::uintptr_t site, std::uintptr_t t, std::uint32_t body, LogRead* r) {
+    memset(r, 0, sizeof *r);
+    __try {
+        alignas(32) float box[8] = {};                     // lowest x y z -, highest x y z -
+        ((void* (*)(float*, std::uintptr_t, std::uint32_t))(Base() + g_lf.boundsFn))(box, site + g_lf.phys, body);
+        for (int k = 0; k < 3; k++) {
+            if (!(box[4 + k] >= box[k])) return false;     // no such body
+            r->pos[k] = (box[k] + box[4 + k]) * 0.5f;
+        }
+        r->id = body;
+        r->bare = *(std::uint8_t*)(t + g_lf.bare) != 0;
+        r->mass = ((float (*)(std::uintptr_t, std::uint32_t))(Base() + g_lf.massFn))(site + g_lf.phys, body);
+        std::int32_t kind = *(std::int32_t*)t;
+        std::uintptr_t table = *(std::uintptr_t*)(site + g_lf.species);
+        if (table && kind >= 0 && kind < 4096)
+            if (const char* s = *(const char**)(table + (std::uintptr_t)kind * g_lf.speciesStride))
+                for (int k = 0; k < (int)sizeof r->species - 1 && s[k]; k++) r->species[k] = s[k];
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// world.logs([position, radius]): the felled trees and logs, within radius metres of position when given
+int WorldLogs(void* L) {
+    float c[3] = {}; double radius = 0; bool near_ = L_.type(L, 1) > 0;
+    if (near_) {
+        L_.getfield(L, 1, "x"); c[0] = (float)L_.checknumber(L, -1);
+        L_.getfield(L, 1, "y"); c[1] = (float)L_.checknumber(L, -1);
+        L_.getfield(L, 1, "z"); c[2] = (float)L_.checknumber(L, -1);
+        L_.settop(L, L_.gettop(L) - 3);
+        radius = L_.checknumber(L, 2);
+    }
+    L_.createtable(L, 0, 0);
+    std::uintptr_t first = 0;
+    std::uint64_t n = g_lf.ok && g_site ? TreeCount(g_site, &first) : 0;
+    int k = 0;
+    for (std::uint64_t i = 0; i < n; i++) {
+        std::uintptr_t t = first + (std::uintptr_t)i * g_lf.stride;
+        std::uint32_t body = FelledBody(t);
+        LogRead r;
+        if (body == 0xFFFFFFFFu || !ReadLog(g_site, t, body, &r)) continue;
+        if (near_) {
+            double dx = r.pos[0] - c[0], dy = r.pos[1] - c[1], dz = r.pos[2] - c[2];
+            if (!(dx * dx + dy * dy + dz * dz <= radius * radius)) continue;
+        }
+        L_.pushinteger(L, ++k);
+        L_.createtable(L, 0, 5);
+        L_.pushnumber(L, r.id); L_.setfield(L, -2, "id");
+        L_.pushvector(L, r.pos[0], r.pos[1], r.pos[2]); L_.setfield(L, -2, "position");
+        L_.pushnumber(L, r.mass); L_.setfield(L, -2, "mass");
+        L_.pushstring(L, r.species); L_.setfield(L, -2, "species");
+        L_.pushboolean(L, !r.bare); L_.setfield(L, -2, "crown");
+        L_.rawset(L, -3);
+    }
+    return 1;
+}
+// the place in the list of the felled tree with this body, -1 for none
+std::int64_t LogIndex(std::uintptr_t site, std::uint32_t id) {
+    std::uintptr_t first = 0;
+    std::uint64_t n = g_lf.ok && site && id != 0xFFFFFFFFu ? TreeCount(site, &first) : 0;
+    for (std::uint64_t i = 0; i < n; i++) if (FelledBody(first + (std::uintptr_t)i * g_lf.stride) == id) return (std::int64_t)i;
+    return -1;
+}
+// world.remove_log(id): that felled tree or log off the site in the next frame, through the removal the game uses for
+// one that fell off the map. True once for each log. Not in a session: before staging4 the game does not tell the
+// other players about this removal
+int WorldRemoveLog(void* L) {
+    double v = L_.checknumber(L, 1);
+    static bool told = false;
+    if (Online()) {
+        if (!told) Log("luau: world.remove_log: not done in a multiplayer session");
+        told = true; L_.pushboolean(L, 0); return 1;
+    }
+    if (!(v >= 0 && v < 4294967295.0) || LogIndex(g_site, (std::uint32_t)v) < 0) { L_.pushboolean(L, 0); return 1; }
+    char id[16]; snprintf(id, sizeof id, "%u", (std::uint32_t)v);
+    if (!g_spawnCsInit) { InitializeCriticalSection(&g_spawnCs); g_spawnCsInit = true; }
+    EnterCriticalSection(&g_spawnCs);
+    bool ok = g_spawns.size() < 8;
+    for (auto& q : g_spawns) if (q.move == 4 && q.item == id) ok = false;      // asked for already
+    if (ok) { SpawnReq r{ id, false, 4 }; g_spawns.push_back(r); }
+    LeaveCriticalSection(&g_spawnCs);
+    L_.pushboolean(L, ok);
+    return 1;
+}
 // one machine: { name = "dozer", position = vector } (position missing when the game gives none)
 bool PushMachine(void* L, std::uintptr_t m) {
     char name[128];
@@ -1407,6 +1561,7 @@ void Install(void* L) {
     SetFn(L, "world", "money", &WorldMoney);
     SetFn(L, "world", "add_money", &WorldAddMoney);
     SetFn(L, "world", "remove", &WorldRemove);
+    if (g_lf.ok) { SetFn(L, "world", "logs", &WorldLogs); SetFn(L, "world", "remove_log", &WorldRemoveLog); }
     SetFn(L, "world", "jobs", &WorldJobs);
     SetFn(L, "world", "complete_job", &WorldCompleteJob);
     SetFn(L, "world", "events", &WorldEvents);
@@ -1465,7 +1620,7 @@ int ApiLuauFunction(const char* mod, const char* lib, const char* name, int (*fn
         for (int i = 0; own[i]; i++) if (!strcmp(name, own[i])) { Log("%s: LuauFunction loader.%s: the loader's own", m, name); return 0; }
     }
     if (!strcmp(lib, "world")) {
-        static const char* own[] = { "tick", "weather", "machines", "find", "nearest", "info", "set_weather", "move", "money", "add_money", "remove", "jobs", "complete_job", "events", nullptr };
+        static const char* own[] = { "tick", "weather", "machines", "find", "nearest", "info", "set_weather", "move", "money", "add_money", "remove", "logs", "remove_log", "jobs", "complete_job", "events", nullptr };
         for (int i = 0; own[i]; i++) if (!strcmp(name, own[i])) { Log("%s: LuauFunction world.%s: the loader's own", m, name); return 0; }
     }
     std::lock_guard<std::mutex> lk(g_fnLock);
@@ -1624,6 +1779,14 @@ int RemoveNow(std::uintptr_t site, const char* name) {
     }
     return 0;
 }
+int RemoveLogNow(std::uintptr_t site, const char* id) {
+    std::int64_t i = LogIndex(site, (std::uint32_t)strtoul(id, nullptr, 10));
+    if (i < 0) { Log("luau: world.remove_log(%s): gone already", id); return 0; }
+    __try { ((void (*)(std::uintptr_t, std::uint64_t, std::uint32_t))(Base() + g_lf.removeFn))(site, (std::uint64_t)i, 2); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { Log("luau: world.remove_log(%s): failed, world.logs is off now", id); g_lf.ok = false; return -1; }
+    Log("luau: world.remove_log(%s): removed", id);
+    return 1;
+}
 bool TakeSpawn(char* item, int n, bool* station, float* move) {
     if (!g_spawnCsInit) return false;
     EnterCriticalSection(&g_spawnCs);
@@ -1764,6 +1927,7 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
         if (l && FuncOf(l, &b, &e)) g_removeFn = b;
         Log("luau: world.remove: game+0x%X%s", g_removeFn, g_removeFn ? "" : " (not found: world.remove is off)");
     }
+    FindLogs();
     FindInfo();
 
     void* orig = nullptr;

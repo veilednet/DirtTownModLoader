@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- Extended Luau: `world.logs([position, radius])` lists the felled trees and logs with their place, weight and species, and `world.remove_log(id)` takes one off the site (single player only). On `8bc760ee0dcf` and `c0b48cb517ec`. Asked for by MaxTheCarpenter. Not tried in a running site yet.
+
 ## 4.1.2
 
 - Added staging4 c0b48cb517ec (Steam 27601761). The public build and earlier profiles stay supported.
