@@ -54,9 +54,13 @@ def package(out, check=None):
             with zipfile.ZipFile(path) as archive:
                 if set(archive.namelist()) != files.keys() or archive.testzip() is not None:
                     raise RuntimeError(f"Archive verification failed for {name}")
+        sums = ""
         for name in filesets:
             path = (Path(tmp) / name).replace(out / name)
-            print(name, path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            sums += f"{digest}  {name}\n"
+            print(name, path.stat().st_size, digest)
+        (out / f"DirtTownModLoader_{RELEASE}.sha256").write_text(sums, newline="\n")
 
 
 if __name__ == "__main__":
