@@ -1,6 +1,6 @@
 # Dirt Town Mod Loader
 
-**4.1.3** for Windows x64 supports staging4 `778e4f870e24` (Steam 27634278), the earlier staging4 `c0b48cb517ec` (Steam 27601761), public and staging3 `8bc760ee0dcf` (Steam 27535554), the earlier staging3 `6b14b4017d86` (Steam 27489676), the earlier public `25c710534b58` (Steam 27366926) and staging2 `3c3449b46d64` (Steam 27345207). The loader handles file replacements, text edits, packaged sites and native plugins. Check [game builds](docs/GAME_VERSIONS.md) for older versions and plugin compatibility.
+**4.1.4** for Windows x64 supports staging4 `778e4f870e24` (Steam 27634278), the earlier staging4 `c0b48cb517ec` (Steam 27601761), public and staging3 `8bc760ee0dcf` (Steam 27535554), the earlier staging3 `6b14b4017d86` (Steam 27489676), the earlier public `25c710534b58` (Steam 27366926) and staging2 `3c3449b46d64` (Steam 27345207). The loader handles file replacements, text edits, packaged sites and native plugins. Check [game builds](docs/GAME_VERSIONS.md) for older versions and plugin compatibility.
 
 **Making a machine?** Start with Dirt Town's [own mod format](docs/OFFICIAL_MODS.md). The game loads the machine, runs its standard Luau scripts and lists it at the station. Use the game's MODS page, Reload and Workshop for native content. None of those features requires this DLL.
 
