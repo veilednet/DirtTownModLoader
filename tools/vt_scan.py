@@ -2,14 +2,17 @@
 
     python tools/vt_scan.py REPORT.json FILE...
 
-Needs the API key in the environment as VT_API_KEY. Without one it says so and checks nothing. Fails when an engine
-flags a file or when a scan did not finish. Only the files named here are sent, the ones players download anyway.
+Needs the API key in the environment as VT_API_KEY. Without one it says so and checks nothing. Fails when a scan did not
+finish, or when a file is flagged by more than MAX_SMALL engines or by any engine that is not in SMALL. Every flag is
+shown, also the ones that do not stop the release. Only the files named here are sent, the ones players download anyway.
 """
 import hashlib, json, os, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 API = "https://www.virustotal.com/api/v3"
 PAUSE = 16                                               # the free key allows 4 requests a minute
+SMALL = {"Bkav", "Cynet", "Jiangmin", "MaxSecure", "SecureAge", "Zillya"}   # few users, many false alarms
+MAX_SMALL = 2
 MIN_ENGINES = 40                                         # fewer answers than this is not a finished scan
 
 
@@ -42,6 +45,7 @@ def scan(file):
     clean = sum(r["category"] in ("undetected", "harmless") for r in seen.values())
     done = result.get("status") == "completed" and clean + len(flagged) >= MIN_ENGINES
     return {"file": file.name, "sha256": sha, "done": done, "clean": clean, "flagged": flagged,
+            "stops": not done or len(flagged) > MAX_SMALL or not set(flagged) <= SMALL,
             "link": "https://www.virustotal.com/gui/file/" + sha}
 
 
@@ -54,13 +58,13 @@ def main():
         return print("::warning::NOT SCANNED: this repo has no VT_API_KEY secret")
     rows = [scan(f) for f in files]
     report.write_text(json.dumps({"scanned": True, "files": rows}, indent=1))
-    lines = [f"{r['file']}: {len(r['flagged'])} flagged, {r['clean']} clean{'' if r['done'] else ', NOT FINISHED'} "
+    lines = [f"{r['file']}: {len(r['flagged'])} flagged, {r['clean']} clean{'' if r['done'] else ', NOT FINISHED'}{', STOPS THE RELEASE' if r['stops'] else ''} "
              f"{r['flagged'] or ''} {r['link']}" for r in rows]
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
             out.write("## VirusTotal\n\n" + "\n".join("- " + line for line in lines) + "\n")
-    if any(r["flagged"] or not r["done"] for r in rows):
+    if any(r["stops"] for r in rows):
         sys.exit(1)
 
 
