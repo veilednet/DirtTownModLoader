@@ -3,7 +3,7 @@
 #include <set>
 
 namespace cfg {bool ModderMode(){return false;}}
-namespace ml {int PosSlot(){return 30;}}
+namespace ml {int PosSlot(){return kbr::Staging4(kbr::B) ? 31 : 30;}}
 namespace net {
 int Simulator(uintptr_t,uint64_t){return 0;}
 bool SimulatedHere(uintptr_t,uint64_t){return true;}
@@ -192,7 +192,51 @@ int main(){
     slots[2]=0;stands[0]=108;bring();
     assert(moves==1 && strstr(note,"beside you"));
     net::online=false;
+
+    // From a seat the loader tries the other destination when the first has no space.
+    FootMode=[](uintptr_t){return false;};
+    int32_t seat=1;memcpy(scene+B->seat,&seat,4);
+    {uintptr_t t=uintptr_t(table);memcpy(excavator,&t,8);}
+    stands[0]=100;
+    Rot=[](float* q,uintptr_t){q[0]=q[1]=q[2]=0;q[3]=1;return q;};
+    Refuse=[](uintptr_t,int,const GStr*)->const char*{return nullptr;};
+    Make=[](uintptr_t,const GStr*){assert(!slots[2]);slots[2]=uintptr_t(fresh);return 2;};
+    Give=[](uintptr_t,uint64_t i,int){assert(i==2);};
+    static bool stationExists,stationClear;
+    static int charges,returned,placed;
+    Charge=[](uintptr_t,double fee,const GStr*){assert(fee==200);++charges;};
+    SendOne=[](uintptr_t,int i,void*){assert(i==2);++returned;slots[i]=0;return i;};
+    Station=[](uintptr_t,const double*,uintptr_t)->uintptr_t{return stationExists?1:0;};
+    Beside=[](uintptr_t,uintptr_t st,void*,float* x,float* z,float* yaw){
+        assert(st==1);*x=600;*z=200;*yaw=0;return stationClear;
+    };
+    Foot=[](uintptr_t,uint64_t i,uint64_t,void*){assert(i==1 || i==2);return true;};
+    Free=[](void*,uint64_t){assert(false && "the fixture owns no footprint buffers");};
+    Put=[](uintptr_t,uint64_t i,uint64_t,const float* p,int){
+        assert(i==2 && !placed);placed=int(p[0]);return true;
+    };
+    auto seated=[&](bool station,bool nearby,bool room,int expectedX,const char* message){
+        slots[2]=0;charges=returned=placed=0;clear=nearby;stationClear=room;
+        int result=DeliverBody(site,"excavator",station,note,sizeof note);
+        const bool delivered=expectedX!=0;
+        assert(result==(delivered?1:-1) && placed==expectedX);
+        assert(strstr(note,message));
+        assert(charges==int(delivered) && bool(slots[2])==delivered);
+        // A direct station request is refused before creating a machine if no station exists.
+        const bool refused=station && !stationExists;
+        assert(returned==int(!delivered && !refused));
+    };
+    stationExists=true;
+    seated(false,true,true,105,"delivered beside you");
+    seated(true,true,true,600,"waiting at the station");
+    seated(true,true,false,105,"no room at the station, beside you");
+    seated(false,false,true,600,"delivered at the station");
+    seated(false,false,false,0,"no flat, clear ground");
+    stationExists=false;
+    seated(false,false,false,0,"no flat, clear ground");
+    seated(true,true,false,0,"no forward station");
     }
+    puts("PASS seated delivery, both fallbacks, missing station, cleanup and fees");
     puts("PASS public and staging4 paid delivery near you, already there, online, fresh slot, exact class, local owner and blocked ground");
     return 0;
 }

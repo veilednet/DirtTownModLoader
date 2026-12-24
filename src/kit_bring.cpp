@@ -1196,8 +1196,9 @@ bool PutAtStation(uintptr_t s, uint64_t i, const Ref& ref) {
     if (!Station || !Beside || NotMine(s, i)) return false;
     alignas(32) double pos[4] = { ref.x, 0, ref.z, 0 };
     const uintptr_t st = Station(s, pos, 0);
-    Footprint f; float x = 0, z = 0, yaw = 0;
-    if (!st || !GetFoot(s, i, f) || !Beside(s, st, &f, &x, &z, &yaw)) return false;
+    if (!st) return false;
+    Footprint f{}; float x = 0, z = 0, yaw = 0;
+    if (!GetFoot(s, i, f) || !Beside(s, st, &f, &x, &z, &yaw)) return false;
     float p[3] = { x, z, yaw };
     return Put(s, i, 0, p, 1);
 }
@@ -1215,6 +1216,7 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
     const double fee = Fee(s, &g);
     int k = -1;
     const char* fallback = nullptr;
+    bool atStation = false;
     if (!ref.seated) {
         const uint32_t rva = net::SpawnBesideRva();
         if (!rva) { snprintf(out, n, "the game's delivery was not found on this build"); return -1; }
@@ -1253,23 +1255,27 @@ int DeliverBody(uintptr_t s, const char* row, bool station, char* out, size_t n)
         k = Make(s, &g);
         if (k < 0 || !Mach(s, k)) { snprintf(out, n, "this machine cannot be spawned"); return -1; }
         float ox = 0, oz = 0;
-        const bool down = (station && PutAtStation(s, k, ref)) || PutNear(s, k, ref, ox, oz) || (!station && PutAtStation(s, k, ref));
+        // Remember which placement succeeded, including a fallback in either direction.
+        if (station) atStation = PutAtStation(s, k, ref);
+        const bool nearby = !atStation && PutNear(s, k, ref, ox, oz);
+        if (!station && !nearby) atStation = PutAtStation(s, k, ref);
         Give(s, (uint64_t)k, player);
-        if (!down) {                                      // no ground for it: off the site again, nothing charged
+        if (!atStation && !nearby) {                                      // no ground for it: off the site again, nothing charged
             SendOne(s, k, nullptr);
             snprintf(out, n, "no flat, clear ground for it beside your machine");
             return -1;
         }
         Charge(s, fee, &g);
     }
-    bool there = station && ref.seated;
-    if (station && !ref.seated) there = Mach(s, k) && PutAtStation(s, k, ref);
+    if (station && !ref.seated) atStation = Mach(s, k) && PutAtStation(s, k, ref);
     char cost[32] = "";
     if (fee > 0) snprintf(cost, sizeof cost, " \xC2\xB7 $%.0f", fee);
-    if (fallback) snprintf(out, n, "%s%s", fallback, cost);
-    else snprintf(out, n, "%s%s", !station ? "delivered beside you" : there ? "waiting at the station" : "no room at the station, beside you", cost);
+    const char* placed = atStation
+        ? (station ? "waiting at the station" : "no clear spot nearby, delivered at the station")
+        : (station ? "no room at the station, beside you" : "delivered beside you");
+    snprintf(out, n, "%s%s", fallback ? fallback : placed, cost);
     Log("kit: %s delivered as machine %d (%s)%s, $%.2f, %d of %d vehicles", row, k, Mach(s, k) ? Name(Mach(s, k)).c_str() : "-",
-        station ? " to the station" : "", fee, Vehicles(s), g_maxVehicles);
+        atStation ? " to the station" : "", fee, Vehicles(s), g_maxVehicles);
     return 1;
 }
 // yours of the row nearest you that the game would send back; -1 none (out: why)
