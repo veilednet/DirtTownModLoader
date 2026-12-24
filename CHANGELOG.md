@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.4
+
+- Fixed a possible crash with F10 "Bring to me" from a seat, on a site without a forward station when there is no clear ground near you. Found and fixed by Darkwiiyou.
+- The F10 message and the log say where a machine ordered from a seat really went, when the spot you asked for had no room and it went to the other one.
+- Same game builds as 4.1.3, SDK v5 is unchanged.
+- Checked at start-up on every supported build. The station fallback was tried in game by a player, the crash case only in tests.
+
 ## 4.1.3
 
 - Added staging4 778e4f870e24 (Steam 27634278), the December 23 staging4 update. Public 8bc760ee0dcf, the earlier staging4 c0b48cb517ec and the older builds stay supported.
