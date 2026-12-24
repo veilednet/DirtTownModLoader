@@ -1,7 +1,8 @@
 # Builds the release files here on GitHub, from the source in this repo, and signs a public proof of that
 # (docs: SECURITY.md, "Is my download real"). Started by hand on main. It makes no release: the files are
 # downloaded, tested against the game and then attached to the release as they are.
-# On a pull request that touches the packaging it only builds, without a proof.
+# VirusTotal scans the files too, once the repo has its key (secret VT_API_KEY).
+# On a pull request that touches the packaging it only builds, without a proof or scan.
 name: Release files
 on:
   workflow_dispatch:
@@ -9,6 +10,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - tools/package.py
+      - build.bat
 permissions: {}
 jobs:
   package:
@@ -52,3 +54,30 @@ jobs:
           subject-path: |
             dist/*.zip
             dll/version.dll
+  virustotal:
+    name: virustotal
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+      - name: Scan
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          unzip -j dist/DirtTownModLoader_[0-9]*.zip version.dll -d dll
+          python3 tools/vt_scan.py report.json dll/version.dll dist/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: virustotal-report
+          path: report.json
