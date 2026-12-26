@@ -23,5 +23,6 @@ void Flush();                                           // write the store's cha
 int CompleteNow(std::uintptr_t site, const char* name);   // world.complete_job, from the frame
 int RemoveNow(std::uintptr_t site, const char* name);   // world.remove, from the frame
 bool TakeSpawn(char* item, int n, bool* station, float* move);   // move[4]: a world.move when move[0] != 0   // a script's loader.spawn, for the spawner
+void NoteFrame();                                         // one frame drawn (loader.stats)
 void SetSite(std::uintptr_t site);                       // the site of the last tick (loader.player_pos, loader.controlled)
 }

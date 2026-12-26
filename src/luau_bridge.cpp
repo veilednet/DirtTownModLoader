@@ -1231,6 +1231,53 @@ int TerrainMaterial(void* L) {
     return 2;
 }
 
+// ---- loader.stats(): how fast the game runs, timed by the loader itself (the game's own timer report is not read).
+// The loader notes the clock at each simulation tick (SetSite) and each frame (NoteFrame); the last 60 of each give
+// the rate and the longest gap. Same on every build that has the tick and frame hooks.
+struct Pace {
+    static const int N = 60;
+    double t[N]; unsigned n = 0;
+    // a gap of over a second (paused, loading) starts the window again, so the rate is not dragged down afterwards
+    void Note(double ms) { if (n && ms - t[(n - 1) % N] > 1000) n = 0; t[n % N] = ms; n++; }
+    // avg interval, longest interval, rate per second; false until two samples or when the last one is over a second old
+    bool Read(double now, double* avg, double* worst, double* rate) const {
+        unsigned c = n < (unsigned)N ? n : (unsigned)N;
+        if (c < 2) return false;
+        double first = t[(n - c) % N], last = t[(n - 1) % N];
+        if (now - last > 1000) { *avg = *worst = *rate = 0; return true; }
+        *worst = 0;
+        for (unsigned i = n - c + 1; i < n; i++) { double d = t[i % N] - t[(i - 1) % N]; if (d > *worst) *worst = d; }
+        *avg = (last - first) / (c - 1); *rate = *avg > 0 ? 1000.0 / *avg : 0;
+        return true;
+    }
+};
+Pace g_tickPace, g_framePace;
+SRWLOCK g_paceLock = SRWLOCK_INIT;
+double NowMs() {
+    static LARGE_INTEGER f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return q; }();
+    LARGE_INTEGER c; QueryPerformanceCounter(&c);
+    return (double)c.QuadPart * 1000.0 / (double)f.QuadPart;
+}
+// loader.stats() -> { fps, frame_ms, frame_ms_max, tick_rate, tick_ms, tick_ms_max }: frames and simulation ticks
+// over the last 60 of each (the game runs 60 ticks a second; less means the simulation is behind). All six fields
+// are always there, so a script can compare them without a nil check: 0 where there is no reading yet (before two
+// samples, right after a pause or a hitch over a second, and while nothing has come for a second)
+int LoaderStats(void* L) {
+    double now = NowMs(), fa = 0, fw = 0, fr = 0, ta = 0, tw = 0, tr = 0;
+    AcquireSRWLockShared(&g_paceLock);
+    Pace tp = g_tickPace, fp = g_framePace;
+    ReleaseSRWLockShared(&g_paceLock);
+    fp.Read(now, &fa, &fw, &fr);                          // leaves the zeros when there is no reading
+    tp.Read(now, &ta, &tw, &tr);
+    L_.createtable(L, 0, 6);
+    L_.pushnumber(L, fr); L_.setfield(L, -2, "fps");
+    L_.pushnumber(L, fa); L_.setfield(L, -2, "frame_ms");
+    L_.pushnumber(L, fw); L_.setfield(L, -2, "frame_ms_max");
+    L_.pushnumber(L, tr); L_.setfield(L, -2, "tick_rate");
+    L_.pushnumber(L, ta); L_.setfield(L, -2, "tick_ms");
+    L_.pushnumber(L, tw); L_.setfield(L, -2, "tick_ms_max");
+    return 1;
+}
 // ---- 2.4.0: loader.gauge, the store table, world.events
 
 // loader.gauge(id, label, value, min, max [, seconds]): a bar on screen (right side, the paper look), kept for
@@ -1485,6 +1532,7 @@ void Install(void* L) {
     SetFn(L, "loader", "simulator", &LibSimulator);
     SetFn(L, "loader", "simulated_here", &LibSimulatedHere);
     SetFn(L, "loader", "gauge", &LoaderGauge);
+    SetFn(L, "loader", "stats", &LoaderStats);
     for (auto& f : fns) if (f.lib == "loader") SetFn(L, "loader", f.name.c_str(), f.fn);
     L_.setfield(L, ML_LUA_GLOBALSINDEX, "loader");
     L_.createtable(L, 0, 8);
@@ -1554,7 +1602,7 @@ int ApiLuauFunction(const char* mod, const char* lib, const char* name, int (*fn
     if (Reserved(lib) || !strcmp(lib, "store")) { Log("%s: LuauFunction %s.%s: %s is the game's own", m, lib, name, lib); return 0; }
     if (!strcmp(lib, "loader")) {
         static const char* own[] = { "log", "toast", "player_pos", "controlled", "version", "game_id", "game_version",
-                                     "spawn", "key_held", "key_pressed", "show", "marker", "session", "is_host", "simulator", "simulated_here", "gauge", nullptr };
+                                     "spawn", "key_held", "key_pressed", "show", "marker", "session", "is_host", "simulator", "simulated_here", "gauge", "stats", nullptr };
         for (int i = 0; own[i]; i++) if (!strcmp(name, own[i])) { Log("%s: LuauFunction loader.%s: the loader's own", m, name); return 0; }
     }
     if (!strcmp(lib, "world")) {
@@ -1618,10 +1666,23 @@ void SetSite(std::uintptr_t site) {
     if (!g_ready) { g_site = site; return; }
     if (changed) { g_wh = {}; g_held.clear(); g_siteAt = GetTickCount64(); }
     g_site = site;
+    if (site) {   // the pace of the simulation (loader.stats)
+        double ms = NowMs();
+        AcquireSRWLockExclusive(&g_paceLock);
+        if (changed) g_tickPace.n = 0;
+        g_tickPace.Note(ms);
+        ReleaseSRWLockExclusive(&g_paceLock);
+    }
     if (g_watchEvents.load(std::memory_order_relaxed)) {
         __try { EvPoll(site, changed); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     StoreFlush(changed); ApplyWeather(); if (site) ApplyHeldEdits();
+}
+void NoteFrame() {
+    double ms = NowMs();
+    AcquireSRWLockExclusive(&g_paceLock);
+    g_framePace.Note(ms);
+    ReleaseSRWLockExclusive(&g_paceLock);
 }
 int Shows(char (*out)[208], int max) {
     ULONGLONG now = GetTickCount64(); int n = 0;
