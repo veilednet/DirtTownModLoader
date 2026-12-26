@@ -30,7 +30,34 @@ void* catalog(void* out){
 }
 }
 void OnFootOff(){FootMode=[](uintptr_t){return false;};}
+// Native plugins can ask for PlayerPos even when the spawner, Luau and developer tools are off.
+void PositionWithoutSpawner(){
+    alignas(8) uint8_t figure[0x1200]{};
+    double standing[3]={100,30,200};
+    memcpy(figure+0x1140,standing,sizeof standing);
+    std::vector<uint8_t> image;
+    for (auto build : kLightBuilds) {
+        B=&kD688; // no InitLight
+        image.resize(build->centre+strlen(build->hCentre)/2);
+        for (size_t i=0; i<strlen(build->hCentre)/2; ++i) {
+            unsigned byte;
+            assert(sscanf_s(build->hCentre+2*i,"%2x",&byte)==1);
+            image[build->centre+i]=uint8_t(byte);
+        }
+        assert(kit::bring::InitPosition(image.data(),build->id));
+        // Stand in for the game routine. Its result must only be used on older builds.
+        Centre=[](double* p,uintptr_t){p[0]=-1;p[1]=-2;p[2]=-3;return p;};
+        double xyz[3]{};
+        assert(kit::bring::FigureCentre(uintptr_t(figure),xyz));
+        if (SevOf(build)) assert(!memcmp(xyz,standing,sizeof xyz));
+        else assert(xyz[0]==-1 && xyz[1]==-2 && xyz[2]==-3);
+    }
+    g_ib=nullptr;
+    Centre=nullptr;
+    puts("PASS on-foot SDK position without the spawner");
+}
 int main(){
+    PositionWithoutSpawner();
     alignas(32) static uint8_t scene[0x20000],machine[0x2000];
     uintptr_t site=uintptr_t(scene),m=uintptr_t(machine);
     uint8_t state[1]={2},owner[1]={1};
