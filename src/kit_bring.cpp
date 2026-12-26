@@ -1526,6 +1526,8 @@ bool kit::bring::InitPosition(std::uint8_t* ib, const char* id) {
     for (auto* b : kbr::kLightBuilds) {
         if (strcmp(id, b->id)) continue;
         if (!kbr::Is(b->centre, b->hCentre)) return false;
+        // FigurePos needs the build even if the spawner never calls InitLight.
+        kbr::B = b;
         kbr::Centre = (kbr::CentreFn)(ib + b->centre);
         return true;
     }
