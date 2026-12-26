@@ -81,10 +81,21 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'tasks at site+0x4150, state at site+0xB28->0x1E0' in log, log
                     assert 'world.complete_job: game+0xF40530, done records site+0xB28->0x128' in log, log
                     assert 'world.remove: game+0x1043080' in log, log
+                if 'Dirt Town 0.2.0 b9b1e6c63227' in log:
+                    assert 'money at site+0xDFD8->0x68' in log and 'falling flag +0x7B8->0xEC' in log, log
+                    assert 'rain +0x7B8->0x0, snowfall +0x7A8->0x4, wetness +0x7B8->0x4, season +0x7B8->0x1C' in log and 'NOT all found' not in log, log
+                    assert 'get cell +0x8F4770, set cell +0x90E2E0, grid fields +0x0' in log, log
+                    assert 'tasks at site+0x40A8, state at site+0xAC8->0x1E0' in log, log
+                    assert 'world.complete_job: game+0xF3DBF0, done records site+0xAC8->0x128' in log, log
+                    assert 'world.remove: game+0x103FC30' in log, log
             if 'Dirt Town 0.2.0 778e4f870e24' in log:
                 assert 'not verified' not in log and 'not what was expected' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log
                 assert 'simulators site+0x11B38, spawn beside game+0xDDED70' in log, log
+            if 'Dirt Town 0.2.0 b9b1e6c63227' in log:
+                assert 'not verified' not in log and 'not what was expected' not in log, log
+                assert 'catalog yes with 34 stock rows' in log, log
+                assert 'simulators site+0x11AB8, spawn beside game+0xDE4730' in log, log
             if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
                 assert 'local station insertion not verified' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log
