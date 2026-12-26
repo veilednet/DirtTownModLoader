@@ -1629,19 +1629,18 @@ void kit::bring::Tick(std::uintptr_t site) {
 // a script's world.move: the machine named `name` put down at (x, z) facing yaw (degrees), through the game's own
 // put-down (ground height; what it carries comes along). 1 moved, 0 no such machine, -1 the game would not.
 static int MoveToBody(std::uintptr_t site, const char* name, float x, float z, float yawDeg) {
-        for (std::uint64_t i = 0, n = kbr::Count(site); i < n; i++) {
-            if (kbr::Name(kbr::Mach(site, i)) != name) continue;
-            if (kbr::NotMine(site, i)) return -1;
-            float p[3] = { x, z, yawDeg * 0.017453292f };
-            bool ok = kbr::Put(site, i, 0, p, 1);
-            kbr::Log("kit: %s moved by a script to (%.1f, %.1f)%s", name, x, z, ok ? "" : ": the game would not");
-            return ok ? 1 : -1;
-        }
-    return 0;
+    const std::uint64_t i = kbr::ByName(site, name);       // skips the empty slot a removed machine leaves
+    if (i == UINT64_MAX) return 0;
+    if (kbr::NotMine(site, i)) return -1;
+    float p[3] = { x, z, yawDeg * 0.017453292f };
+    bool ok = kbr::Put(site, i, 0, p, 1);
+    kbr::Log("kit: %s %s by a script to (%.1f, %.1f)%s", name, ok ? "moved" : "not moved", x, z, ok ? "" : ": the game would not");
+    return ok ? 1 : -1;
 }
 int kit::bring::MoveTo(std::uintptr_t site, const char* name, float x, float z, float yawDeg) {
     if (!kbr::g_ok || !site || !kbr::Put) return -1;
-    __try { return MoveToBody(site, name, x, z, yawDeg); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    __try { return MoveToBody(site, name, x, z, yawDeg); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { kbr::Log("kit: world.move(\"%s\"): failed", name); return -1; }
 }
 
 extern "C" void KitBringFrame(std::uintptr_t site) {

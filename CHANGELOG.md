@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.6
+
+- `world.move` works again on a site where a machine was removed or sent back earlier. Before, it answered true but the machine stayed where it was. Found by JellyBean87.
+- When `world.move` cannot move a machine, `mods/modloader.log` says so.
+- Same game builds as 4.1.5, SDK v5 is unchanged.
+- Checked with a test that has an empty machine slot, and at start-up on every supported build except staging5, which we do not have here. We did not play it in a site.
+
 ## 4.1.5
 
 - Added staging5 b9b1e6c63227 (Steam 27678834), the December 25 staging5 update. Ported and tried in single player by syyyn: Bring to me, a paid delivery and a Luau move worked. Public 8bc760ee0dcf, both staging4 builds and the older ones stay supported.
