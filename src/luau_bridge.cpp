@@ -1137,8 +1137,8 @@ bool ReadGrid(std::uintptr_t g, GridInfo* gi) {
 }
 // ---- water: a depth in metres per ground cell, in a float array the grid points to (grid+0x1E0, indexed like the
 // terrain cells). The game's own writer SetWater(grid, cell, depth) queues a change; it drops writes once the grid
-// holds 0x20000 pending ones (the count is at grid+0x210). Found on the public build and staging4 and 5 only: other builds keep
-// the water elsewhere, so there terrain.water is nil and terrain.add_water / remove_water do nothing.
+// holds 0x20000 pending ones (the count is at grid+0x210). It is only on for the builds listed in FindWater; on any other
+// build terrain.water is nil and terrain.add_water / remove_water do nothing.
 std::uint32_t g_setWater = 0;
 const std::uint32_t kWaterArray = 0x1E0, kWaterPending = 0x210, kWaterBudget = 0x20000;
 const double kWaterMax = 100.0;                            // metres: the most one call adds, and the most a cell is given
@@ -1239,6 +1239,7 @@ double WaterNow(double x, double z, double radius, double amount, bool add) {
             float now = a[idx], queued;
             if (WaterPending(g, idx, &queued)) now = queued;
             if (!std::isfinite(now) || now < 0) now = 0;
+            if (add && now >= kWaterMax) continue;               // already at the limit: leave it, do not cut it down
             double want = add ? (std::min)(now + amount, kWaterMax) : (std::max)(0.0, now - amount);
             if (std::fabs(want - now) < 1e-5) continue;
             set(g, idx, (float)want);
@@ -1246,13 +1247,15 @@ double WaterNow(double x, double z, double radius, double amount, bool add) {
         } __except (EXCEPTION_EXECUTE_HANDLER) { return total; }
     }
     return total;
-}// change every cell within `radius` of (x, z): fn(height now, cell centre distance) -> new height; the top layer
+}
+// change every cell within `radius` of (x, z): fn(height now, cell centre distance) -> new height; the top layer
 // takes the difference (a dig eats down through the layers). Returns the cubic metres added (negative: removed)
 enum class Shape { Dig, Fill, Flatten, WaterAdd, WaterRemove };
 struct HeldEdit { double x, z, r, a; Shape shape; int mat; };
 std::vector<HeldEdit> g_held;
 // water edits made while the site loads are held apart from the ground ones, so a script that calls remove_water every
-// tick cannot push out somebody's dig: 64 at most, and a call like the one just before (same place, same kind) adds to it
+// tick cannot push out somebody's dig: 64 at most, and a call like the one just before (same place, same kind) keeps
+// the larger amount (a script that calls every tick while the site loads would otherwise add up to a flood)
 struct HeldWater { double x, z, r, a; bool add; };
 std::vector<HeldWater> g_heldWater;
 void HoldWater(double x, double z, double radius, double amount, bool add) {
@@ -1260,7 +1263,7 @@ void HoldWater(double x, double z, double radius, double amount, bool add) {
     if (amount > kWaterMax) amount = kWaterMax;
     if (!g_heldWater.empty()) {
         HeldWater& h = g_heldWater.back();
-        if (h.x == x && h.z == z && h.r == radius && h.add == add) { h.a = (std::min)(h.a + amount, kWaterMax); return; }
+        if (h.x == x && h.z == z && h.r == radius && h.add == add) { h.a = (std::max)(h.a, amount); return; }
     }
     static bool told = false;
     if (g_heldWater.size() >= 64) { if (!told) { told = true; Log("luau: terrain water: 64 water edits are held while the site loads, the others are dropped"); } return; }
@@ -1349,7 +1352,7 @@ int TerrainFlatten(void* L) {
     return 1;
 }
 // terrain.water(x, z) -> metres of water over the ground there (0 when dry), or nil when this game build is not
-// supported or the point is off the site's grid. A change made a moment ago shows after the game's next step
+// supported or the point is off the site's grid. A change made a moment ago shows right away (the pending list is read)
 int TerrainWater(void* L) {
     double x = L_.checknumber(L, 1), z = L_.checknumber(L, 2), d = 0;
     if (!WaterAt(x, z, &d)) { L_.pushnil(L); return 1; }
