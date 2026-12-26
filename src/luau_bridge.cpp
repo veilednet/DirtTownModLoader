@@ -1237,7 +1237,8 @@ int TerrainMaterial(void* L) {
 struct Pace {
     static const int N = 60;
     double t[N]; unsigned n = 0;
-    void Note(double ms) { t[n % N] = ms; n++; }
+    // a gap of over a second (paused, loading) starts the window again, so the rate is not dragged down afterwards
+    void Note(double ms) { if (n && ms - t[(n - 1) % N] > 1000) n = 0; t[n % N] = ms; n++; }
     // avg interval, longest interval, rate per second; false until two samples or when the last one is over a second old
     bool Read(double now, double* avg, double* worst, double* rate) const {
         unsigned c = n < (unsigned)N ? n : (unsigned)N;
@@ -1602,7 +1603,7 @@ int ApiLuauFunction(const char* mod, const char* lib, const char* name, int (*fn
     if (Reserved(lib) || !strcmp(lib, "store")) { Log("%s: LuauFunction %s.%s: %s is the game's own", m, lib, name, lib); return 0; }
     if (!strcmp(lib, "loader")) {
         static const char* own[] = { "log", "toast", "player_pos", "controlled", "version", "game_id", "game_version",
-                                     "spawn", "key_held", "key_pressed", "show", "marker", "session", "is_host", "simulator", "simulated_here", "gauge", nullptr };
+                                     "spawn", "key_held", "key_pressed", "show", "marker", "session", "is_host", "simulator", "simulated_here", "gauge", "stats", nullptr };
         for (int i = 0; own[i]; i++) if (!strcmp(name, own[i])) { Log("%s: LuauFunction loader.%s: the loader's own", m, name); return 0; }
     }
     if (!strcmp(lib, "world")) {

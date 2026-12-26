@@ -461,7 +461,7 @@ void Tick(std::uintptr_t site) {
     luau::SetSite(site);
     Each(ML_TICK, [&](Sub& s) { C1(s, ML_TICK, site); });
 }
-void Frame(std::uintptr_t site) { luau::NoteFrame(); Each(ML_FRAME, [&](Sub& s) { C1(s, ML_FRAME, site); }); }
+void Frame(std::uintptr_t site) { Each(ML_FRAME, [&](Sub& s) { C1(s, ML_FRAME, site); }); }
 void DrawItem(std::uintptr_t obj, std::uint8_t* item) { Each(ML_DRAW_ITEM, [&](Sub& s) { C2(s, ML_DRAW_ITEM, obj, item); }); }
 void TrailerItem(std::uintptr_t t, std::uint8_t* item) { Each(ML_TRAILER_ITEM, [&](Sub& s) { C2(s, ML_TRAILER_ITEM, t, item); }); }
 std::uint64_t TrailerMask(std::uintptr_t t, std::uint32_t body, std::uint64_t mask) {

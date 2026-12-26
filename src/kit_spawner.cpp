@@ -1022,6 +1022,7 @@ extern "C" void KitHudLate(std::uintptr_t site) {        // the debug overlay is
     KitSpawnerFrame(site);
 }
 extern "C" void KitSpawnerFrame(std::uintptr_t site) {
+    luau::NoteFrame();                                    // loader.stats: once a frame, with the spawner off too
     if (!kit::spawner::On()) return;
     __try { g_hudFrame = ImGuiFrame(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (kit::spawner::LightSheetOn() || luau::Api() || cfg::ModderMode()) KitBringFrame(site);
