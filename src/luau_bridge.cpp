@@ -1135,9 +1135,89 @@ bool ReadGrid(std::uintptr_t g, GridInfo* gi) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     return gi->w && gi->h && gi->w <= 16384 && gi->h <= 16384 && gi->cell > 0.01f && gi->cell < 100.0f;
 }
+// ---- water: a depth in metres per ground cell, in a float array the grid points to (grid+0x1E0, indexed like the
+// terrain cells). The game's own writer SetWater(grid, cell, depth) queues a change; it drops writes once the grid
+// holds 0x20000 pending ones (the count is at grid+0x210). Found on the public build and staging4 and 5 only: other builds keep
+// the water elsewhere, so there terrain.water is nil and terrain.add_water / remove_water do nothing.
+std::uint32_t g_setWater = 0;
+const std::uint32_t kWaterArray = 0x1E0, kWaterPending = 0x210, kWaterBudget = 0x20000;
+// the water writer is found next to the cell writer (0x6B0 after it in b9b1e6c63227 and c0b48cb517ec) by its own
+// bytes: a prologue, the budget test (cmp rcx, 0x1ffff after mov rcx, [rcx + 0x210]), and the grid fields it uses
+// (+0x1F8 and +0x200 for the pending hash, +0x9C for the width, +0x1E0 for the depths, +0x1DC for the drop count).
+// Only for the builds listed here; on any other build, or when a byte is not there, water is off
+bool HasBytes(std::uint32_t at, std::uint32_t len, const char* b, std::size_t n) {
+    for (std::uint32_t i = at; i + n <= at + len && i + n <= g_textHi; i++) if (!memcmp(g_ib + i, b, n)) return true;
+    return false;
+}
+void FindWater() {
+    static const std::uint8_t pro[] = { 0x41,0x56, 0x41,0x55, 0x41,0x54, 0x55, 0x57, 0x56, 0x53, 0x48,0x83,0xEC,0x40,
+                                        0x49,0x89,0xCA, 0x48,0x8B,0x89,0x10,0x02,0x00,0x00,
+                                        0x89,0xD6, 0x49,0x89,0xF1, 0x48,0x81,0xF9,0xFF,0xFF,0x01,0x00 };
+    static const char* builds[] = { "8bc760ee0dcf", "c0b48cb517ec", "778e4f870e24", "b9b1e6c63227" };
+    bool listed = false;
+    for (auto b : builds) if (g_api && g_api->game_id && !strcmp(g_api->game_id, b)) listed = true;
+    if (listed && g_getCell && g_setCell && !g_gridShift && g_gridOff) {
+        int hits = 0; std::uint32_t at = 0;
+        for (std::uint32_t i = g_setCell; i + 0x500 < g_textHi && i < g_setCell + 0x2000; i++)
+            if (g_ib[i] == 0x41 && !memcmp(g_ib + i, pro, sizeof pro)) { hits++; at = i; }
+        if (hits == 1 &&
+            HasBytes(at, 0x500, "\x4D\x8B\x82\x00\x02\x00\x00", 7) && HasBytes(at, 0x500, "\x49\x8B\x82\xF8\x01\x00\x00", 7) &&
+            HasBytes(at, 0x500, "\x41\xF7\xB2\x9C\x00\x00\x00", 7) && HasBytes(at, 0x500, "\x49\x8B\x82\xE0\x01\x00\x00", 7) &&
+            HasBytes(at, 0x500, "\x41\x83\x82\xDC\x01\x00\x00\x01", 8))
+            g_setWater = at;
+    }
+    Log("luau: terrain water: set depth game+0x%X, depths at grid+0x%X%s", g_setWater, kWaterArray,
+        g_setWater ? "" : ": NOT found, terrain.water / add_water / remove_water are off");
+}bool WaterArray(std::uintptr_t g, float** a) {
+    __try { *a = *(float**)(g + kWaterArray); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return *a != nullptr;
+}
+// the water over one cell, in metres; false when unsupported or the point is off the grid
+bool WaterAt(double x, double z, double* depth) {
+    std::uintptr_t g; GridInfo gi; float* a;
+    if (!g_setWater || !Grid(&g) || !ReadGrid(g, &gi) || !WaterArray(g, &a)) return false;
+    int ix = (int)std::floor(x / gi.cell) - gi.ox, iz = (int)std::floor(z / gi.cell) - gi.oz;
+    if (ix < 0 || iz < 0 || ix >= (int)gi.w || iz >= (int)gi.h) return false;
+    __try { *depth = a[(std::size_t)iz * gi.w + ix]; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return std::isfinite(*depth);
+}
+// add (or take) `amount` metres of water over every cell within `radius`; returns the cubic metres changed as the
+// depth array showed them when written (negative: taken). A pond refills taken cells, so a repeated call is needed
+double WaterNow(double x, double z, double radius, double amount, bool add) {
+    std::uintptr_t g; GridInfo gi; float* a;
+    if (!g_setWater || !Grid(&g) || !ReadGrid(g, &gi) || !WaterArray(g, &a)) return 0;
+    if (radius > 12) radius = 12;
+    if (!(amount > 0) || !std::isfinite(amount)) return 0;
+    using SetFn = void (*)(std::uintptr_t, std::uint32_t, float);
+    auto set = (SetFn)(Base() + g_setWater);
+    int r = (int)std::ceil(radius / gi.cell);
+    int cx = (int)std::floor(x / gi.cell) - gi.ox, cz = (int)std::floor(z / gi.cell) - gi.oz;
+    double area = (double)gi.cell * gi.cell, total = 0;
+    static bool told = false;
+    for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+        int ix = cx + dx, iz = cz + dz;
+        if (ix < 0 || iz < 0 || ix >= (int)gi.w || iz >= (int)gi.h) continue;
+        double px = (ix + gi.ox + 0.5) * gi.cell - x, pz = (iz + gi.oz + 0.5) * gi.cell - z;
+        if (px * px + pz * pz > radius * radius) continue;
+        std::uint32_t idx = (std::uint32_t)iz * gi.w + (std::uint32_t)ix;
+        __try {
+            if (*(std::uint64_t*)(g + kWaterPending) + 1 >= kWaterBudget) {   // the game would drop it
+                if (!told) { told = true; Log("luau: terrain water: the game's edit budget is used up, the rest of the edit was not made"); }
+                return total;
+            }
+            float now = a[idx];
+            if (!std::isfinite(now) || now < 0) now = 0;
+            double want = add ? now + amount : (std::max)(0.0, now - amount);
+            if (std::fabs(want - now) < 1e-5) continue;
+            set(g, idx, (float)want);
+            total += (want - now) * area;
+        } __except (EXCEPTION_EXECUTE_HANDLER) { return total; }
+    }
+    return total;
+}
 // change every cell within `radius` of (x, z): fn(height now, cell centre distance) -> new height; the top layer
 // takes the difference (a dig eats down through the layers). Returns the cubic metres added (negative: removed)
-enum class Shape { Dig, Fill, Flatten };
+enum class Shape { Dig, Fill, Flatten, WaterAdd, WaterRemove };
 struct HeldEdit { double x, z, r, a; Shape shape; int mat; };
 std::vector<HeldEdit> g_held;
 ULONGLONG g_siteAt = 0;                                    // when this site started (its load overwrites early edits)
@@ -1156,6 +1236,7 @@ void ApplyHeldEdits() {
     Log("luau: terrain: %zu edit(s) made while the site loaded, applied now", todo.size());
 }
 double EditNow(double x, double z, double radius, double amount, Shape shape, int material) {
+    if (shape == Shape::WaterAdd || shape == Shape::WaterRemove) return WaterNow(x, z, radius, amount, shape == Shape::WaterAdd);
     std::uintptr_t g; GridInfo gi;
     if (!Grid(&g) || !ReadGrid(g, &gi)) return 0;
     if (radius > 12) radius = 12;
@@ -1214,7 +1295,28 @@ int TerrainFlatten(void* L) {
     L_.pushnumber(L, EditGround(L_.checknumber(L, 1), L_.checknumber(L, 2), L_.checknumber(L, 3), L_.checknumber(L, 4), Shape::Flatten, -1));
     return 1;
 }
-// terrain.height(x, z) -> metres, or nil
+// terrain.water(x, z) -> metres of water over the ground there (0 when dry), or nil when this game build is not
+// supported or the point is off the site's grid. A change made a moment ago shows after the game's next step
+int TerrainWater(void* L) {
+    double x = L_.checknumber(L, 1), z = L_.checknumber(L, 2), d = 0;
+    if (!WaterAt(x, z, &d)) { L_.pushnil(L); return 1; }
+    L_.pushnumber(L, d);
+    return 1;
+}
+// terrain.add_water(x, z, radius, depth) / terrain.remove_water(x, z, radius, depth): puts `depth` metres on every
+// cell within `radius` (12 at most) or takes up to that much off. Returns the cubic metres changed (a positive
+// number for both); 0 when unsupported. Water flows: a taken-from cell is refilled by its neighbours within a few
+// steps, so remove_water in a pond has to be repeated and only part of what it counts stays away
+int TerrainAddWater(void* L) {
+    if (GuestRefused("terrain.add_water")) { L_.pushnumber(L, 0); return 1; }
+    L_.pushnumber(L, EditGround(L_.checknumber(L, 1), L_.checknumber(L, 2), L_.checknumber(L, 3), L_.checknumber(L, 4), Shape::WaterAdd, -1));
+    return 1;
+}
+int TerrainRemoveWater(void* L) {
+    if (GuestRefused("terrain.remove_water")) { L_.pushnumber(L, 0); return 1; }
+    L_.pushnumber(L, -EditGround(L_.checknumber(L, 1), L_.checknumber(L, 2), L_.checknumber(L, 3), L_.checknumber(L, 4), Shape::WaterRemove, -1));
+    return 1;
+}// terrain.height(x, z) -> metres, or nil
 int TerrainHeight(void* L) {
     double x = L_.checknumber(L, 1), z = L_.checknumber(L, 2), h = 0;
     if (!GroundHeight(x, z, &h)) { L_.pushnil(L); return 1; }
@@ -1510,6 +1612,9 @@ void Install(void* L) {
     SetFn(L, "terrain", "dig", &TerrainDig);
     SetFn(L, "terrain", "fill", &TerrainFill);
     SetFn(L, "terrain", "flatten", &TerrainFlatten);
+    SetFn(L, "terrain", "water", &TerrainWater);
+    SetFn(L, "terrain", "add_water", &TerrainAddWater);
+    SetFn(L, "terrain", "remove_water", &TerrainRemoveWater);
     for (auto& f : fns) if (f.lib == "terrain") SetFn(L, "terrain", f.name.c_str(), f.fn);
     L_.setfield(L, ML_LUA_GLOBALSINDEX, "terrain");
     L_.createtable(L, 0, 4);
@@ -1833,6 +1938,7 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
     FindSiteFields();
     FindTerrain();
     FindTerrainEdit();
+    FindWater();
     FindJobs();
     {   std::uint32_t l = LeaOfPrefix("mission: task %u, %s, done by player"), b = 0, e = 0;
         if (l && FuncOf(l, &b, &e)) {

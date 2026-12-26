@@ -72,6 +72,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'get cell +0x8F9FB0, set cell +0x914620, grid fields +0x0' in log, log
                 if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
                     assert 'get cell +0x8D5B70, set cell +0x8F01E0, grid fields +0x0' in log, log
+                    assert 'terrain water: set depth game+0x8F0890, depths at grid+0x1E0' in log, log
                     assert 'tasks at site+0x56A0, state at site+0x145D0' in log, log
                     assert 'done records site+0x1D28' in log, log
                 if 'Dirt Town 0.2.0 778e4f870e24' in log:
@@ -88,6 +89,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'tasks at site+0x40A8, state at site+0xAC8->0x1E0' in log, log
                     assert 'world.complete_job: game+0xF3DBF0, done records site+0xAC8->0x128' in log, log
                     assert 'world.remove: game+0x103FC30' in log, log
+                    assert 'terrain water: set depth game+0x90E990, depths at grid+0x1E0' in log, log
             if 'Dirt Town 0.2.0 778e4f870e24' in log:
                 assert 'not verified' not in log and 'not what was expected' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log
