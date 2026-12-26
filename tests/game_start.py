@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
 
             if name in ('default','spawner','all'):
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
-                if any(id in log for id in ('8bc760ee0dcf','c0b48cb517ec','778e4f870e24')):
+                if any(id in log for id in ('8bc760ee0dcf','c0b48cb517ec','778e4f870e24','b9b1e6c63227')):
                     assert 'delivery prices: yes' in log and 'not what was expected' not in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
