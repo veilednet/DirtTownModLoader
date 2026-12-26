@@ -74,6 +74,14 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'get cell +0x8D5B70, set cell +0x8F01E0, grid fields +0x0' in log, log
                     assert 'tasks at site+0x56A0, state at site+0x145D0' in log, log
                     assert 'done records site+0x1D28' in log, log
+                if '8bc760ee0dcf' in log.split(',')[0]:
+                    assert 'trees at site+0x10960, 0x2E0 each, body +0x2C4, physics site+0x4A40, removal game+0x1218FE0' in log, log
+                elif 'c0b48cb517ec' in log.split(',')[0]:
+                    assert 'trees at site+0xF0A0, 0x300 each, body +0x2E4, physics site+0x4260, removal game+0x11A5370 (with a reason)' in log, log
+                elif '778e4f870e24' in log.split(',')[0]:
+                    assert 'trees at site+0xDA70, 0x300 each, body +0x2E4, physics site+0x2D10, removal game+0x11D5570 (with a reason)' in log, log
+                else:
+                    assert 'world.logs is off' in log, log
                 if 'Dirt Town 0.2.0 778e4f870e24' in log:
                     assert 'money at site+0xE058->0x68' in log and 'falling flag +0x808->0xEC' in log, log
                     assert 'rain +0x808->0x0, snowfall +0x7AC, wetness +0x808->0x4, season +0x808->0x1C' in log and 'NOT all found' not in log, log

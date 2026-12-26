@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- Extended Luau: `world.logs([position, radius])` lists the felled trees and logs with their place, weight and species, and `world.remove_log(id)` takes one off the site (single player only). On `8bc760ee0dcf`, `c0b48cb517ec` and `778e4f870e24`. Asked for by MaxTheCarpenter. Not tried in a running site yet.
+- Extended Luau: changes a script asked for in the last frame of a site (`world.move`, `world.remove`, `world.complete_job`, `world.remove_log`) are dropped when that site closes, so they cant reach the next site.
+
 ## 4.1.4
 
 - Fixed a possible crash with F10 "Bring to me" from a seat, on a site without a forward station when there is no clear ground near you. Found and fixed by Darkwiiyou.
