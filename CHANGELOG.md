@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.5
+
+- Added staging5 b9b1e6c63227 (Steam 27678834), the December 25 staging5 update. Ported and tried in single player by syyyn: Bring to me, a paid delivery and a Luau move worked. Public 8bc760ee0dcf, both staging4 builds and the older ones stay supported.
+- On staging5 these are not tried in game yet: multiplayer, send back and remove, the weather and terrain setters, `world.complete_job`, and the camera and cab screen hooks for code mods. The maintainers did not test this build themselves. Please report problems with your mods/modloader.log.
+- `PlayerPos` on foot is right for code mods when F10, extended Luau and modder mode are all off. Found and fixed by Darkwiiyou.
+- SDK v5 is unchanged. Code mods that read game memory need their own update for this build.
+- The release files are built by GitHub from this code. SECURITY.md says how to check them.
+
 ## 4.1.4
 
 - Fixed a possible crash with F10 "Bring to me" from a seat, on a site without a forward station when there is no clear ground near you. Found and fixed by Darkwiiyou.
