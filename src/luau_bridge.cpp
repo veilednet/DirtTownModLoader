@@ -197,6 +197,26 @@ void FindSiteFields() {
         LogSiteFields();
         return;
     }
+    // Staging5 27678834: the account is at site+0xDFD8, rain, wetness and season in an object at +0x7B8, snow in one at +0x7A8
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "b9b1e6c63227")) {
+        using site_field::Via;
+        if (g_textHi > 0x120DA0D && !memcmp(g_ib + 0xF62F31, "\x48\x8B\x83\xD8\xDF\x00\x00", 7) &&      // mov rax, [rbx+0xDFD8]
+            !memcmp(g_ib + 0xF62F66, "\xC5\xFB\x11\x48\x68", 5))                                        // vmovsd [rax+0x68], xmm1
+            g_sf.money = Via(0xDFD8, 0x68);
+        if (g_textHi > 0x120DA0D &&
+            !memcmp(g_ib + 0xEF1300, "\x48\x8B\xAB\xB8\x07\x00\x00\x4C\x8B\xA3\xA8\x07\x00\x00", 14) &&   // rbp = [rbx+0x7B8], r12 = [rbx+0x7A8]
+            !memcmp(g_ib + 0xEF1355, "\xC5\xCA\x5A\x5D\x04\x0F\xB6\x45\x1C\xC5\xCA\x5A\x93\xB0\x07\x00\x00", 17) &&
+            !memcmp(g_ib + 0xEF1335, "\xC5\xFA\x10\x45\x00", 5) && !memcmp(g_ib + 0xEF1344, "\xC4\xC1\x7A\x10\x4C\x24\x04", 7) &&
+            !memcmp(g_ib + 0xEF129B, "\x8B\x93\x9C\x29\x01\x00", 6) &&
+            !memcmp(g_ib + 0x120D761, "\x49\x8B\x90\xB8\x07\x00\x00", 7) && !memcmp(g_ib + 0x120DA06, "\xC6\x82\xEC\x00\x00\x00\x01", 7)) {
+            g_sf.temp = 0x7B0; g_sf.tick = 0x1299C;
+            g_sf.rain = Via(0x7B8, 0); g_sf.wet = Via(0x7B8, 4); g_sf.season = Via(0x7B8, 0x1C); g_sf.precip = Via(0x7B8, 0xEC);
+            g_sf.snow = Via(0x7A8, 4);
+            g_sf.ok = true;
+        }
+        LogSiteFields();
+        return;
+    }
     std::uint32_t lea = LeaOfPrefix("weather: tick %d, %s, temperature");
     if (!lea) { Log("luau: world: the game's weather line was not found: no world.weather / world.tick"); return; }
     std::uint32_t lo = lea > 0xA0 ? lea - 0xA0 : lea;
@@ -317,6 +337,10 @@ void FindSession() {
         g_ss.online=0x121E0; g_ss.player=0x11B34; g_ss.owners=0x11B38;
         g_ss.spawnBeside=0xDDED70;
     }
+    // Staging5 27678834: the generic scans find the flag, the player and the simulators; the spawn is as on 778e4f870e24.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "b9b1e6c63227") && g_ss.online == 0x12160 && g_ss.player == 0x11AB4 && g_ss.owners == 0x11AB8 && g_textHi > 0xDE4800 &&
+        !memcmp(g_ib + 0xDE473C, "\x48\x8B\xB1\xD8\x19\x01\x00\x49\x89\xCA\x48\x89\xD3\x4D\x89\xC3\x80\xB9\x60\x21\x01\x00\x00", 23))
+        g_ss.spawnBeside = 0xDE4730;
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
     Log("luau: sessions: in-session flag site+0x%X, this game's player site+0x%X, simulators site+0x%X, spawn beside "
@@ -732,6 +756,18 @@ void FindJobs() {
         }
         return;
     }
+    // Staging5 27678834: as 778e4f870e24, the mission's object is at site+0xAC8 (its states +0x1E0, done records +0x128).
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "b9b1e6c63227")) {
+        if (b <= 0xF42204 && e >= 0xF45284 &&
+            !memcmp(g_ib+0xF42204, "\x48\x8B\xB1\xC8\x0A\x00\x00\x48\x8B\xB9\xB0\x40\x00\x00\x48\x8B\x86\xE8\x01\x00\x00", 21) &&
+            !memcmp(g_ib+0xF42F24, "\x48\x69\xC2\x68\x01\x00\x00\x48\x03\x83\xA8\x40\x00\x00", 14) &&
+            !memcmp(g_ib+0xF45279, "\x48\x8B\x8E\xE0\x01\x00\x00\x80\x3C\xC1\x00", 11) &&
+            !memcmp(g_ib+0xF42543, "\x48\x8B\x86\x30\x01\x00\x00\x48\x8B\xAE\x28\x01\x00\x00", 14)) {
+            g_jobs = {0x40A8, site_field::Via(0xAC8, 0x1E0), 0x168, 0xC8};
+            g_doneRecs = site_field::Via(0xAC8, 0x128);
+        }
+        return;
+    }
     // the task list: "imul rax, rdx, 0x1E0; add rax, [rbx + disp32]" (48 69 C2 E0 01 00 00 48 03 83 disp)
     for (std::uint32_t i = l; i < l + 0x30; i++)
         if (!memcmp(g_ib + i, "\x48\x69\xC2\xE0\x01\x00\x00\x48\x03\x83", 10)) { memcpy(&g_jobs.tasks, g_ib + i + 10, 4); break; }
@@ -1055,6 +1091,13 @@ void FindTerrainEdit() {
         !memcmp(g_ib+0x8F81F8,"\xE8\xA3\xFA\xFF\xFF",5)) {
         g_setCell=0x8F7CA0;
         g_gridOff=0x1C48;
+    }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "b9b1e6c63227") &&
+        g_getCell==0x8F4770 && !g_gridShift && g_textHi>0x90E840 &&
+        !memcmp(g_ib+0x90E2E0,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x90E838,"\xE8\xA3\xFA\xFF\xFF",5)) {
+        g_setCell=0x90E2E0;
+        g_gridOff=0x1B58;
     }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");
