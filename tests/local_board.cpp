@@ -56,8 +56,33 @@ void PositionWithoutSpawner(){
     Centre=nullptr;
     puts("PASS on-foot SDK position without the spawner");
 }
+// world.move on a site where a machine was removed: its slot stays in the list, empty.
+void MoveAfterRemove(){
+    alignas(32) static uint8_t scene[0x20000],first[0x2000],second[0x2000];
+    const uintptr_t site=uintptr_t(scene);
+    auto name=[](uint8_t* m,const char* key){GStr g{key,strlen(key)};memcpy(m+8,&g,sizeof g);};
+    name(first,"truck");name(second,"delivered_crane");
+    static int moves;
+    moves=0;g_ok=true;
+    Put=[](uintptr_t,uint64_t i,uint64_t,const float* p,int){
+        assert(i==2 && p[0]==10 && p[1]==20);++moves;return true;
+    };
+    for (auto build : {&k2d4d, &k8bc7, &kC0b4, &k778e, &kB9b1}) {
+        B=build;
+        uintptr_t slots[3]={uintptr_t(first),0,uintptr_t(second)};
+        const uint64_t list[3]={uintptr_t(slots),B->counted?3:uintptr_t(slots+3),B->counted?3:uintptr_t(slots+3)};
+        memcpy(scene+B->mach,list,sizeof list);
+        moves=0;
+        assert(kit::bring::MoveTo(site,"delivered_crane",10,20,0)==1 && moves==1);
+        assert(kit::bring::MoveTo(site,"gone",10,20,0)==0 && moves==1);
+        memset(scene,0,sizeof scene);
+    }
+    g_ok=false;Put=nullptr;
+    puts("PASS a script moves a machine after another one was removed");
+}
 int main(){
     PositionWithoutSpawner();
+    MoveAfterRemove();
     alignas(32) static uint8_t scene[0x20000],machine[0x2000];
     uintptr_t site=uintptr_t(scene),m=uintptr_t(machine);
     uint8_t state[1]={2},owner[1]={1};

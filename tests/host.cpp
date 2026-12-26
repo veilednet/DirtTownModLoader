@@ -12,7 +12,7 @@ int main() {
     auto module = LoadLibraryW(file);
     if (!module) return 2;
     auto version = (const char*(*)())GetProcAddress(module, "ModLoaderVersion");
-    if (!version || strcmp(version(), "4.1.5")) return 3;
+    if (!version || strcmp(version(), "4.1.6")) return 3;
     auto info = (DWORD (WINAPI*)(LPCWSTR, LPDWORD))GetProcAddress(module, "GetFileVersionInfoSizeW");
     DWORD unused = 0;
     if (!info || !info(file, &unused)) return 4;
