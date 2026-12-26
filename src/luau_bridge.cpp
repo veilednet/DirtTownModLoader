@@ -1259,24 +1259,23 @@ double NowMs() {
     return (double)c.QuadPart * 1000.0 / (double)f.QuadPart;
 }
 // loader.stats() -> { fps, frame_ms, frame_ms_max, tick_rate, tick_ms, tick_ms_max }: frames and simulation ticks
-// over the last 60 of each (the game runs 60 ticks a second; less means the simulation is behind). A pair is nil
-// until two samples exist; 0 when none came for a second (paused, loading, menu)
+// over the last 60 of each (the game runs 60 ticks a second; less means the simulation is behind). All six fields
+// are always there, so a script can compare them without a nil check: 0 where there is no reading yet (before two
+// samples, right after a pause or a hitch over a second, and while nothing has come for a second)
 int LoaderStats(void* L) {
-    double now = NowMs(), a, w, r;
+    double now = NowMs(), fa = 0, fw = 0, fr = 0, ta = 0, tw = 0, tr = 0;
     AcquireSRWLockShared(&g_paceLock);
     Pace tp = g_tickPace, fp = g_framePace;
     ReleaseSRWLockShared(&g_paceLock);
+    fp.Read(now, &fa, &fw, &fr);                          // leaves the zeros when there is no reading
+    tp.Read(now, &ta, &tw, &tr);
     L_.createtable(L, 0, 6);
-    if (fp.Read(now, &a, &w, &r)) {
-        L_.pushnumber(L, r); L_.setfield(L, -2, "fps");
-        L_.pushnumber(L, a); L_.setfield(L, -2, "frame_ms");
-        L_.pushnumber(L, w); L_.setfield(L, -2, "frame_ms_max");
-    }
-    if (tp.Read(now, &a, &w, &r)) {
-        L_.pushnumber(L, r); L_.setfield(L, -2, "tick_rate");
-        L_.pushnumber(L, a); L_.setfield(L, -2, "tick_ms");
-        L_.pushnumber(L, w); L_.setfield(L, -2, "tick_ms_max");
-    }
+    L_.pushnumber(L, fr); L_.setfield(L, -2, "fps");
+    L_.pushnumber(L, fa); L_.setfield(L, -2, "frame_ms");
+    L_.pushnumber(L, fw); L_.setfield(L, -2, "frame_ms_max");
+    L_.pushnumber(L, tr); L_.setfield(L, -2, "tick_rate");
+    L_.pushnumber(L, ta); L_.setfield(L, -2, "tick_ms");
+    L_.pushnumber(L, tw); L_.setfield(L, -2, "tick_ms_max");
     return 1;
 }
 // ---- 2.4.0: loader.gauge, the store table, world.events
