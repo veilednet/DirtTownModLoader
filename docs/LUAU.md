@@ -109,8 +109,11 @@ point of the site. These return nil (or 0) before a site runs.
 | `terrain.dig(x, z, radius, depth)` | Lowers the ground within `radius` metres (12 at most) by `depth`, softened at the edge, eating down through the layers. Returns the cubic metres taken. |
 | `terrain.fill(x, z, radius, height [, material])` | Raises it by `height` onto the top layer; `material` is a material id (from `terrain.material`) for a new top layer. Returns the cubic metres added. |
 | `terrain.flatten(x, z, radius, level)` | Brings the ground to the height `level`. Returns the cubic metres added (negative: taken). |
+| `terrain.water(x, z)` | Metres of standing water over the ground at that point (0 when dry), or nil when the point is off the site or the game build is not supported. Only on the public build `8bc760ee0dcf`, staging4 (`c0b48cb517ec`, `778e4f870e24`) and staging5 (`b9b1e6c63227`). It includes a change the game has queued but not applied yet. Loader next version. |
+| `terrain.add_water(x, z, radius, depth)` | Puts `depth` metres of water on every cell within `radius` metres (12 at most; `depth` 100 at most, and no cell is given more than 100 m: a cell already that deep is left alone). Two calls on the same cell add up. Returns the cubic metres added; 0 where unsupported. Loader next version. |
+| `terrain.remove_water(x, z, radius, depth)` | Takes up to `depth` metres off every cell within `radius` (12 at most). Returns the cubic metres taken, as the depth showed when written. Water flows back: a pond refills the cells within a few steps, and in tests only about a third of the counted volume stayed away, so repeat the call each tick for a suction effect and count what you removed after the refill. Loader next version. |
 
-The changes go through the game's own ground edits: the game applies them on its next tick (so `terrain.height` reads the new ground a tick later), and the ground's look, its physics and what other players are sent follow as they do for a bucket's cut. The game keeps a budget of edits; a very large change in one go can be dropped (`ground: edit budget exceeded` in the game's log). The site saves the changes. Edits made in a site's first 3 seconds (while it loads, which would undo them) are held and applied then, and return 0. Machines and players on the changed ground settle onto it (tested: a dozer dropped into a pit dug under it).
+The changes go through the game's own ground edits: the game applies them on its next tick (so `terrain.height` reads the new ground a tick later), and the ground's look, its physics and what other players are sent follow as they do for a bucket's cut. The game keeps a budget of edits; a very large change in one go can be dropped (`ground: edit budget exceeded` in the game's log). The site saves the changes. (Water edits go through the game's water writer, which also has an edit budget: past 0x20000 pending changes it drops them, and the loader stops there and logs it once. Water is only on the builds where the loader finds that writer at start; the log line `luau: terrain water: set depth game+0x...` says whether it was found, and where it was not nothing is held either. Water edits made while the site loads are held apart from the ground ones, 64 at most, and a call like the one before it (same place, same kind) keeps the larger depth instead of adding up. Whether the other players in a session see a water change has not been tried.) Edits made in a site's first 3 seconds (while it loads, which would undo them) are held and applied then, and return 0. Machines and players on the changed ground settle onto it (tested: a dozer dropped into a pit dug under it).
 
 ```lua
 if terrain then
@@ -164,7 +167,7 @@ all three. Where to call what:
 
 | script | runs on | use the loader for |
 |---|---|---|
-| `step(dt)` | the one game that simulates the machine | everything, including the calls that change the world (`world.set_weather`, `add_money`, `remove`, `move`, `complete_job`, `loader.spawn`, `terrain.dig`, `fill`, `flatten`) |
+| `step(dt)` | the one game that simulates the machine | everything, including the calls that change the world (`world.set_weather`, `add_money`, `remove`, `move`, `complete_job`, `loader.spawn`, `terrain.dig`, `fill`, `flatten`, `add_water`, `remove_water`) |
 | `render(dt)` | every game that has the machine | reading only: `world`, `terrain.height`, `loader.show`, `loader.marker`. A world change here would run once on every player's game |
 | `cab(dt, fresh)` | only the game whose eye is in this cab | `loader.show`, `loader.key_held`, readings |
 
@@ -180,9 +183,9 @@ Staging2 `3c3449b46d64` can use the host's native mods for a session. A guest ma
 - What the `loader` table reads is local to each game (your position, your machine). Use it for what one player
   sees and hears: a note, a sound, a log line. Do not let it change how a machine moves in a session, or two
   games will disagree.
-- The functions that change the game (`terrain.dig/fill/flatten`, `world.remove`, `world.complete_job`,
-  `world.add_money`, `world.set_weather`) run on the host's game only. The ground edits go to the other players the
-  game's own way; money and jobs are the host's. On a guest's game (loader 2.3.1) they do nothing and return their
+- The functions that change the game (`terrain.dig/fill/flatten/add_water/remove_water`, `world.remove`, `world.complete_job`,
+  `world.add_money`, `world.set_weather`) run on the host's game only. The ground edits (`dig`, `fill`, `flatten`) go to the other players the
+  game's own way; money and jobs are the host's. Water edits go through the game's water writer on the host's game; nobody has checked that other players see them. On a guest's game (loader 2.3.1) they do nothing and return their
   "nothing done" value (`false`, `nil` or `0`), with one line in the log the first time. Check `loader.is_host()`
   before you call them, so a guest's script can say why.
 - `loader.spawn` works on every game: on a guest it goes through the game's own order, which asks the host, and

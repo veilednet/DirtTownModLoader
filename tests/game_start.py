@@ -70,14 +70,17 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
                     assert 'simulators site+0x15C18, spawn beside game+0xD52C60' in log, log
                     assert 'get cell +0x8F9FB0, set cell +0x914620, grid fields +0x0' in log, log
+                    assert 'terrain water: set depth game+0x914CD0, depths at grid+0x1E0' in log, log
                 if 'Dirt Town 0.2.0 c0b48cb517ec' in log:
                     assert 'get cell +0x8D5B70, set cell +0x8F01E0, grid fields +0x0' in log, log
+                    assert 'terrain water: set depth game+0x8F0890, depths at grid+0x1E0' in log, log
                     assert 'tasks at site+0x56A0, state at site+0x145D0' in log, log
                     assert 'done records site+0x1D28' in log, log
                 if 'Dirt Town 0.2.0 778e4f870e24' in log:
                     assert 'money at site+0xE058->0x68' in log and 'falling flag +0x808->0xEC' in log, log
                     assert 'rain +0x808->0x0, snowfall +0x7AC, wetness +0x808->0x4, season +0x808->0x1C' in log and 'NOT all found' not in log, log
                     assert 'get cell +0x8DD630, set cell +0x8F7CA0, grid fields +0x0' in log, log
+                    assert 'terrain water: set depth game+0x8F8350, depths at grid+0x1E0' in log, log
                     assert 'tasks at site+0x4150, state at site+0xB28->0x1E0' in log, log
                     assert 'world.complete_job: game+0xF40530, done records site+0xB28->0x128' in log, log
                     assert 'world.remove: game+0x1043080' in log, log
@@ -88,6 +91,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                     assert 'tasks at site+0x40A8, state at site+0xAC8->0x1E0' in log, log
                     assert 'world.complete_job: game+0xF3DBF0, done records site+0xAC8->0x128' in log, log
                     assert 'world.remove: game+0x103FC30' in log, log
+                    assert 'terrain water: set depth game+0x90E990, depths at grid+0x1E0' in log, log
             if 'Dirt Town 0.2.0 778e4f870e24' in log:
                 assert 'not verified' not in log and 'not what was expected' not in log, log
                 assert 'catalog yes with 34 stock rows' in log, log
