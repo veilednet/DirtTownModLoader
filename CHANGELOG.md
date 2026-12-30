@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- Extended Luau: `world.logs([position, radius])` lists the felled trees and logs with their place, weight and species, and `world.remove_log(id)` takes one off the site (single player only). On `8bc760ee0dcf`, `c0b48cb517ec`, `778e4f870e24`, `b9b1e6c63227` and `d92831bb5c11`. Asked for by MaxTheCarpenter. Not tried in a running site yet.
+- Extended Luau: changes a script asked for in the last frame of a site (`world.move`, `world.remove`, `world.complete_job`, `world.remove_log`) are dropped when that site closes, so they cant reach the next site.
+
 ## 4.1.8
 
 - Code mods can hook the camera and cab screen calls with `HookCall` while another mod uses the loader's `camera` or `cab_screen` event. Before, the loader refused that hook, so TrackIR Support did not work next to mods like an overhead camera. Reported by sturag. No change is needed in the mods.
