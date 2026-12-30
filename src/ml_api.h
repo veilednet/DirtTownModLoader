@@ -19,6 +19,9 @@ bool Wants(int event);                                    // some mod asked for 
 void SetAvailable(int event, bool on);                    // its hook is in (Subscribe answers 1 only then)
 // the loader changed the game's code here (HookCall leaves these bytes alone)
 void LoaderWrote(const void* at, std::size_t len);
+// the loader sent the game's call at `at` to a wrapper of its own that keeps the game function's signature: HookCall
+// may put mods in front of it (their "original" is the loader's wrapper, which calls the game's function)
+void LoaderHooked(const void* at, const void* original, const void* wrapper);
 // the loader's game changes are in (MLApi.engine)
 void EngineOn();
 void SetPosSlot(int slot);                               // a machine's position in its vtable (kit.cpp, per build)

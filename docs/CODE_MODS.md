@@ -186,8 +186,11 @@ if (ml->version >= 2)
 - `*orig` is set before the call is switched: your function may run right away. Call `*orig` to run the game's code.
 - **Two mods on one call chain.** The second mod's `*orig` is the first mod's function, which calls the game's. The
   last one hooked is called first. Both pass the same `expected_target_rva` (the game's own function).
-- **The loader's own changes are refused.** A call the loader changed itself (for an event or a machine feature) is
-  not hooked and the log says so. Use the event for it, or ask for one.
+- **The camera and cab screen calls are shared** (loader 4.1.8). When a mod uses the `camera` or `cab_screen` event,
+  the loader hooks those two calls itself. You can still hook them: your `*orig` runs the events and then the game's
+  function. So code before `*orig` runs before the event and the game's update, code after it runs after both.
+- **The loader's other changes are refused.** Any other call the loader changed itself (for an event or a machine
+  feature) is not hooked and the log says so. Use the event for it, or ask for one.
 - `fn` must have the exact signature of the function the game calls (the Windows x64 calling convention). Your
   function is called on whatever thread the game calls it on, without the loader's fault guard: catch your own
   faults.

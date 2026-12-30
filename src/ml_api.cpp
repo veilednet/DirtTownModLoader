@@ -266,7 +266,7 @@ namespace {
 // check the bytes, keep off the code it changed itself and chain two mods on the same call.
 struct Span { std::uint8_t* at; std::size_t len; };
 std::vector<Span> g_loaderWrites;                        // the loader's own changes (kit.cpp, kit_board.cpp, loader.cpp)
-struct Hooked { std::uint32_t site, original; std::uint8_t* now; int mods; };   // now: where the call goes now
+struct Hooked { std::uint32_t site, original; std::uint8_t* now; int mods; };   // now: where the call goes now; mods 0: only the loader
 std::vector<Hooked> g_hooked;
 std::mutex g_hookLock;
 std::uint8_t* g_stubs = nullptr;                          // 64 KB near the game: 16-byte jumps to the mods' functions
@@ -396,7 +396,7 @@ int ApiHookCall(const char* mod, std::uint32_t site, std::uint32_t expect, void*
     else g_hooked.push_back({ site, expect, stub, 1 });
     int n = h ? h->mods : 1;
     Log("%s: hooked the %s at dirttown.exe+0x%X (to +0x%X)%s, %s", m, at[0] == 0xE8 ? "call" : "jmp", site, expect,
-        n > 1 ? ", after the mods that hooked it before" : "", how);
+        n > 1 ? ", after the mods that hooked it before" : h ? ", in front of the loader's event" : "", how);
     return 1;
 }
 
@@ -441,6 +441,12 @@ void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32
 void LoaderWrote(const void* at, std::size_t len) {
     std::lock_guard<std::mutex> lk(g_hookLock);
     g_loaderWrites.push_back({ (std::uint8_t*)at, len });
+}
+void LoaderHooked(const void* at, const void* original, const void* wrapper) {
+    std::lock_guard<std::mutex> lk(g_hookLock);
+    std::erase_if(g_loaderWrites, [&](const Span& w) { return w.at == at && w.len == 5; });
+    g_hooked.push_back({ (std::uint32_t)((const std::uint8_t*)at - g_game), (std::uint32_t)((const std::uint8_t*)original - g_game),
+                         (std::uint8_t*)wrapper, 0 });
 }
 
 void Declare(const std::string& mod, const std::vector<std::string>& events) {

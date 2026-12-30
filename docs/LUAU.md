@@ -57,6 +57,7 @@ Do not name a variable `loader` yourself: it would hide the table in that part o
 | `loader.is_host()` | anywhere | True when this game changes the world: single player, or the host's game in a session. Loader 2.3.1. |
 | `loader.simulator(name)` | anywhere | Multiplayer: the player number whose game simulates that machine (its driver's, the host's when nobody drives it; 0 in single player), `nil` when there is no such machine. Loader 2.3.1. |
 | `loader.simulated_here(name)` | anywhere | True when this game simulates that machine (always in single player): only there does its `step` run and may a script move it. Loader 2.3.1. |
+| `loader.stats()` | anywhere | How fast the game runs, timed by the loader over the last 60 frames and the last 60 simulation ticks: `{ fps, frame_ms, frame_ms_max, tick_rate, tick_ms, tick_ms_max }`. `tick_rate` is ticks a second (60 when the simulation keeps up, less when it is behind; on a guest's game in a session it read a steady 30 in our test, whatever the frame rate); `_ms` are the average and the longest gap between two. All six fields are always there, so `loader.stats().tick_rate < 55` never errors. Check for 0 first, since `fps < 30` is also true when there is no reading. A field is 0 when there is no reading yet: before two samples exist, while nothing has come for a second (the simulation stops while the game is paused), and for the first tick or frame after such a gap, because the window starts again then so that the readings after a pause are not dragged down by it. Timed by the loader, not the game's own timers. Loader 4.1.8. |
 
 "Anywhere" means the file's top level, `start()`, `step` and `render`, as in the game's own table.
 
@@ -111,8 +112,13 @@ point of the site. These return nil (or 0) before a site runs.
 | `terrain.dig(x, z, radius, depth)` | Lowers the ground within `radius` metres (12 at most) by `depth`, softened at the edge, eating down through the layers. Returns the cubic metres taken. |
 | `terrain.fill(x, z, radius, height [, material])` | Raises it by `height` onto the top layer; `material` is a material id (from `terrain.material`) for a new top layer. Returns the cubic metres added. |
 | `terrain.flatten(x, z, radius, level)` | Brings the ground to the height `level`. Returns the cubic metres added (negative: taken). |
+| `terrain.water(x, z)` | Metres of standing water over the ground at that point (0 when dry), or nil when the point is off the site or the game build is not supported. Only on the public build `8bc760ee0dcf`, staging4 (`c0b48cb517ec`, `778e4f870e24`) and staging5 (`b9b1e6c63227`, `d92831bb5c11`). It includes a change the game has queued but not applied yet. Loader 4.1.8. |
+| `terrain.add_water(x, z, radius, depth)` | Puts `depth` metres of water on every cell within `radius` metres (12 at most; `depth` 100 at most, and no cell is given more than 100 m: a cell already that deep is left alone). Two calls on the same cell add up. Returns the cubic metres added; 0 where unsupported and in a multiplayer session. Single player only for now. Loader 4.1.8. |
+| `terrain.remove_water(x, z, radius, depth)` | Takes up to `depth` metres off every cell within `radius` (12 at most). Returns the cubic metres taken, as the depth showed when written. Water flows back: a pond refills the cells within a few steps, and in tests only about a third of the counted volume stayed away, so repeat the call each tick for a suction effect and count what you removed after the refill. 0 in a multiplayer session: single player only for now. Loader 4.1.8. |
 
 The changes go through the game's own ground edits: the game applies them on its next tick (so `terrain.height` reads the new ground a tick later), and the ground's look, its physics and what other players are sent follow as they do for a bucket's cut. The game keeps a budget of edits; a very large change in one go can be dropped (`ground: edit budget exceeded` in the game's log). The site saves the changes. Edits made in a site's first 3 seconds (while it loads, which would undo them) are held and applied then, and return 0. Machines and players on the changed ground settle onto it (tested: a dozer dropped into a pit dug under it).
+
+Water (`terrain.water`, `add_water`, `remove_water`) is only on the builds where the loader finds the game's water writer at start; the log line `luau: terrain water: set depth game+0x...` says whether it was found, and where it was not nothing is held either. Edits go through that writer, which has an edit budget: past 0x20000 pending changes it drops them, so the loader stops at half of that, to leave room for the game's own changes, and logs it once. Water edits made while the site loads are held apart from the ground ones, 64 at most, and a call like the one before it (same place, same kind) keeps the larger depth instead of adding up. `add_water` and `remove_water` work in single player only for now: in a multiplayer session they do nothing and return 0 on every game, host included, with one line in the log. In a test on `d92831bb5c11` a change the host's script made was gone again two seconds later on the host's own game and never reached the other player, so a session handles water in a way the loader does not reach yet. `terrain.water` still reads in a session. They are also off when the loader did not find this game's session flag, since it could not tell a session apart.
 
 ```lua
 if terrain then
@@ -166,7 +172,7 @@ all three. Where to call what:
 
 | script | runs on | use the loader for |
 |---|---|---|
-| `step(dt)` | the one game that simulates the machine | everything, including the calls that change the world (`world.set_weather`, `add_money`, `remove`, `move`, `complete_job`, `loader.spawn`, `terrain.dig`, `fill`, `flatten`) |
+| `step(dt)` | the one game that simulates the machine | everything, including the calls that change the world (`world.set_weather`, `add_money`, `remove`, `move`, `complete_job`, `loader.spawn`, `terrain.dig`, `fill`, `flatten`, `add_water`, `remove_water`) |
 | `render(dt)` | every game that has the machine | reading only: `world`, `terrain.height`, `loader.show`, `loader.marker`. A world change here would run once on every player's game |
 | `cab(dt, fresh)` | only the game whose eye is in this cab | `loader.show`, `loader.key_held`, readings |
 
@@ -183,8 +189,8 @@ Staging2 `3c3449b46d64` can use the host's native mods for a session. A guest ma
   sees and hears: a note, a sound, a log line. Do not let it change how a machine moves in a session, or two
   games will disagree.
 - The functions that change the game (`terrain.dig/fill/flatten`, `world.remove`, `world.complete_job`,
-  `world.add_money`, `world.set_weather`) run on the host's game only. The ground edits go to the other players the
-  game's own way; money and jobs are the host's. On a guest's game (loader 2.3.1) they do nothing and return their
+  `world.add_money`, `world.set_weather`) run on the host's game only. The ground edits (`dig`, `fill`, `flatten`) go to the other players the
+  game's own way; money and jobs are the host's. Water edits (`add_water`, `remove_water`) are off in a session, on every game: they work in single player only for now. On a guest's game (loader 2.3.1) they do nothing and return their
   "nothing done" value (`false`, `nil` or `0`), with one line in the log the first time. Check `loader.is_host()`
   before you call them, so a guest's script can say why.
 - `loader.spawn` works on every game: on a guest it goes through the game's own order, which asks the host, and

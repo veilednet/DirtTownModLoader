@@ -1,6 +1,7 @@
-Dirt Town Mod Loader 4.1.7 | Windows x64
+Dirt Town Mod Loader 4.1.8 | Windows x64
 
-This release supports staging5 build b9b1e6c63227 (Steam 27678834),
+This release supports staging5 build d92831bb5c11 (Steam 27700264),
+the earlier staging5 build b9b1e6c63227 (Steam 27678834),
 staging4 build 778e4f870e24 (Steam 27634278) and
 public and staging3 build 8bc760ee0dcf (Steam 27535554). F10 is on by default.
 It retains the earlier staging4 build c0b48cb517ec (Steam 27601761).

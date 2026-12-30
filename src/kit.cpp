@@ -338,6 +338,8 @@ static bool PatchLight(const LightBuild& L) {
                 absJmp(stubs + 0xE0, (void*)&KitCabCamCall);
                 w.Call(L.cabCall, stubs + 0xC0);
                 w.Call(L.camCall, stubs + 0xE0);
+                ml::LoaderHooked(g_ib + L.cabCall, g_ib + L.cabDraw, stubs + 0xC0);   // code mods may hook these two as well
+                ml::LoaderHooked(g_ib + L.camCall, g_ib + L.camFn, stubs + 0xE0);
                 ml::SetAvailable(ML_CAB_SCREEN, true);
                 ml::SetAvailable(ML_CAMERA, true);
                 got += " cab_screen camera";
