@@ -30,7 +30,7 @@ TAIL = re.compile(r"_\d+$")
 GAME_ITEMS = {"dozer", "bucket", "none", "excavator", "loader", "hauler", "truck", "trailer", "grader", "roller",
               "skid_steer", "backhoe", "compactor", "blade", "forks", "ripper", "hammer"}
 
-LIMITS = {".toml": 256 * 1024, ".luau": 64 * 1024, ".mesh": 16 << 20, ".coarse": 8 << 20, ".wav": 4 << 20}
+LIMITS = {".toml": 256 * 1024, ".luau": 64 * 1024, ".mesh": 64 << 20, ".coarse": 8 << 20, ".wav": 4 << 20}
 ITEM_TABLES = {
     # name: (array?, most)
     "scripts": (False, 1), "tune": (False, 1), "body": (True, 33), "joint": (True, None), "seat": (True, 1),

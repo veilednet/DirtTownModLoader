@@ -102,6 +102,7 @@ struct LightBuild {
     int posSlot;                                          // a machine's position in its vtable (0 = slot 22; checked per build with chk_posslot.py)
     bool counted = false;                                 // the site's lists: pointer and count (else pointer and end)
     bool mouseAl = false;
+    uint32_t meshReadLimit = 0, meshCheckLimit = 0;       // 16 MiB DIGM cap sites
 };
 static const LightBuild kLight[] = {
     { "d688fe6ae923", 32177152,
@@ -253,7 +254,7 @@ static const LightBuild kLight[] = {
       0x8F80F4, 0x115BDF0, 0x922F74, 0x907090, 0x115BC4B, 0x115BCDD,
       0x11B4094, 0x11B3FBC, 0x178D7B0,
       { 0x2065CC8, 0x1B56C98, 0x1B56C90, 0x2065D40, 0x1718A90, 0x176ACCE },
-      0x11820, 0x11A4C, 0x11B14, 0x11750, 31, true, true },
+      0x11820, 0x11A4C, 0x11B14, 0x11750, 31, true, true, 0x4C7902, 0x48BC2D },
 };
 
 
@@ -301,6 +302,14 @@ static bool PatchLight(const LightBuild& L) {
             ml::SetAvailable(ML_DRAW_ITEM, true);
             got += " draw_item";
         } else Log("kit: the draw-item routine is not what was expected: no draw_item");
+    }
+    // Raise the 16 MiB DIGM mesh cap to 64 MiB (reader allocates min(file_size, cap + 1)).
+    if (L.meshReadLimit && L.meshCheckLimit &&
+        BytesAre(L.meshReadLimit, "41b800000001") && BytesAre(L.meshCheckLimit, "4881fa00000001")) {
+        const uint32_t cap = 64u << 20;
+        w.Put(L.meshReadLimit + 2, &cap, 4);
+        w.Put(L.meshCheckLimit + 3, &cap, 4);
+        got += " mesh_64m";
     }
     // frame: the HUD call (debug overlay on) and the call after it (always); the mouse for code mods' windows
     const auto& opt = cfg::Features();
