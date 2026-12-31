@@ -54,8 +54,22 @@ typedef enum MLEvent {
     ML_CAB_SCREEN,        // "cab_screen"      void (uint8_t* screen, void* a, void* b, int after): around the game's
                           //                   draw of the in-cab screen (after = 0 before it, 1 after it)
     ML_CAMERA,            // "camera"          void (uintptr_t camera): before the game's camera update
+    ML_CAMERA_VIEW,       // "camera_view"     int (MLCameraView* view): after the update, return 1 to apply the pose
     ML_EVENT_COUNT
 } MLEvent;
+
+// A copy for this callback only. Each mod sees the last accepted pose. Return 0 to just look.
+// The loader only takes position and angles back. Keep the site and controller handles on this call.
+typedef struct MLCameraView {
+    uint32_t size;                                        // bytes supplied by the loader, including this field
+    uintptr_t site, controller;                           // controller is the same handle as ML_CAMERA
+    float dt;                                             // seconds
+    int first_person;                                     // 1 in the first-person view, 0 otherwise
+    float fov_deg;                                        // vertical field of view in degrees
+    float near_m;                                         // near plane in metres
+    double position[3];                                   // eye in world metres (Y up)
+    float yaw, pitch, roll;                               // radians: yaw 0 faces -Z, positive towards +X, pitch up
+} MLCameraView;
 
 // ---- a card of the loader's paper HUD (bottom centre): what is in reach and its keys. Hand one in every frame
 // (or tick) it should show; it goes away a moment after the last.

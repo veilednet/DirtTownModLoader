@@ -28,7 +28,7 @@ def bundles():
         "README.md", "INSTALL.txt", "LICENSE", "tools/README.md", "tools/vsenv.bat",
         "tools/dt_check.py", "tools/dt_files.py", "tools/dt_glb.py",
         "tools/dt_mesh.py", "tools/dt_walk.py",
-        "sdk/imconfig_game.h", "sdk/modloader.h", "sdk/paper.h",
+        "sdk/camera.h", "sdk/imconfig_game.h", "sdk/modloader.h", "sdk/paper.h",
         "examples/code_mod/README.md", "examples/code_mod/mod/mod.toml",
         "examples/code_mod/src/hello.cpp", "examples/data_mod/README.md",
         "examples/data_mod/mod.toml", "examples/data_mod/ui/machines/dozer.jpg",

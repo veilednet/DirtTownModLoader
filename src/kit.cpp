@@ -102,6 +102,7 @@ struct LightBuild {
     int posSlot;                                          // a machine's position in its vtable (0 = slot 22; checked per build with chk_posslot.py)
     bool counted = false;                                 // the site's lists: pointer and count (else pointer and end)
     bool mouseAl = false;
+    uint32_t viewCheck = 0;                               // camera update: store roll and check the first-person flag
 };
 static const LightBuild kLight[] = {
     { "d688fe6ae923", 32177152,
@@ -213,7 +214,7 @@ static const LightBuild kLight[] = {
       0x939F16, 0x1284E30, 0x973FA7, 0x946BB0, 0x1284C8B, 0x1284D1D,
       0x12E9AD4, 0x12E99FC, 0x18B8BB0,
       { 0x22BA728, 0x1D25678, 0x1D25670, 0x22BA7A0, 0x1843E90, 0x18960CE },
-      0x15760, 0x15B5C, 0x15C14, 0x15690, 30, true },
+      0x15760, 0x15B5C, 0x15C14, 0x15690, 30, true, false, 0x944936 },
     // Staging4 27601761. The late call still passes the site in r14. Position moved to slot 31.
     { "c0b48cb517ec", 33489688,
       0xCD13D0, { 0xF2F6BF, 0xF32304 },
@@ -253,7 +254,7 @@ static const LightBuild kLight[] = {
       0x8F80F4, 0x115BDF0, 0x922F74, 0x907090, 0x115BC4B, 0x115BCDD,
       0x11B4094, 0x11B3FBC, 0x178D7B0,
       { 0x2065CC8, 0x1B56C98, 0x1B56C90, 0x2065D40, 0x1718A90, 0x176ACCE },
-      0x11820, 0x11A4C, 0x11B14, 0x11750, 31, true, true },
+      0x11820, 0x11A4C, 0x11B14, 0x11750, 31, true, true, 0x904782 },
 };
 
 
@@ -305,8 +306,10 @@ static bool PatchLight(const LightBuild& L) {
     // frame: the HUD call (debug overlay on) and the call after it (always); the mouse for code mods' windows
     const auto& opt = cfg::Features();
     // A tick-only plugin may submit cards and toasts, even without F10.
+    const bool view = ml::Wants(ML_CAMERA_VIEW) && L.viewCheck && BytesAre(L.viewCheck, "c5fa11452c80bb1003000000");
+    if (ml::Wants(ML_CAMERA_VIEW) && !view) Log("kit: no checked camera view for this game: no camera_view");
     const bool needsUI = ml::Wants(ML_TICK) || opt.spawner || opt.developer || opt.luau || ml::Wants(ML_FRAME) ||
-                         ml::Wants(ML_CAMERA) || ml::Wants(ML_CAB_SCREEN);
+                         ml::Wants(ML_CAMERA) || ml::Wants(ML_CAB_SCREEN) || view;
     if (!needsUI) return w.n > 0;
     bool imgui = kit::spawner::InitLight(g_ib, L.imgui, Log);
     if (imgui && (opt.spawner || opt.luau || opt.developer)) {
@@ -331,7 +334,7 @@ static bool PatchLight(const LightBuild& L) {
         ml::SetAvailable(ML_FRAME, true);
         got += " frame";
         if (kit::spawner::LightSheetOn()) got += " spawner";
-        if (ml::Wants(ML_CAB_SCREEN) || ml::Wants(ML_CAMERA)) {
+        if (ml::Wants(ML_CAB_SCREEN) || ml::Wants(ML_CAMERA) || view) {
             if (Call5Is(L.cabCall, L.cabDraw) && Call5Is(L.camCall, L.camFn) && BytesAre(L.cabChk1, "48894310") && BytesAre(L.cabChk2, "48894308")) {
                 kit::light::SetCab(g_ib + L.cabDraw, g_ib + L.camFn);
                 absJmp(stubs + 0xC0, (void*)&KitCabScreenCall);
@@ -343,6 +346,7 @@ static bool PatchLight(const LightBuild& L) {
                 ml::SetAvailable(ML_CAB_SCREEN, true);
                 ml::SetAvailable(ML_CAMERA, true);
                 got += " cab_screen camera";
+                if (view) { ml::SetAvailable(ML_CAMERA_VIEW, true); got += " camera_view"; }
             } else Log("kit: the game's cab screen code is not what was expected: no cab_screen / camera events");
         }
     } else Log("kit: the game's HUD calls are not what was expected: no frame (code mods' windows, the loader's slips)");

@@ -29,7 +29,7 @@ LogFn Log = [](const char*, ...) {};
 std::uint8_t* g_game = nullptr;
 
 const char* const kNames[ML_EVENT_COUNT] = { "", "tick", "frame", "draw_item", "trailer_item", "trailer_mask",
-                                             "physics_step", "machine_panel", "cab_screen", "camera" };
+                                             "physics_step", "machine_panel", "cab_screen", "camera", "camera_view" };
 bool g_wanted[ML_EVENT_COUNT] = {};
 bool g_avail[ML_EVENT_COUNT] = {};
 
@@ -72,6 +72,10 @@ template <class F> void Each(int ev, F call) {
 // one guarded call per signature (no C++ objects with destructors in these frames)
 void C1(Sub& s, int ev, std::uintptr_t a) {
     __try { ((void (*)(std::uintptr_t))s.fn)(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Fault(s, ev, GetExceptionCode()); }
+}
+int CView(Sub& s, MLCameraView* v) {
+    __try { return ((int (*)(MLCameraView*))s.fn)(v); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { Fault(s, ML_CAMERA_VIEW, GetExceptionCode()); return 0; }
 }
 void C2(Sub& s, int ev, std::uintptr_t a, std::uint8_t* b) {
     __try { ((void (*)(std::uintptr_t, std::uint8_t*))s.fn)(a, b); } __except (EXCEPTION_EXECUTE_HANDLER) { Fault(s, ev, GetExceptionCode()); }
@@ -477,7 +481,77 @@ std::uint64_t TrailerMask(std::uintptr_t t, std::uint32_t body, std::uint64_t ma
 void PhysicsStep(std::uintptr_t phys) { Each(ML_PHYSICS_STEP, [&](Sub& s) { C1(s, ML_PHYSICS_STEP, phys); }); }
 void MachinePanel(std::uintptr_t cap) { Each(ML_MACHINE_PANEL, [&](Sub& s) { C1(s, ML_MACHINE_PANEL, cap); }); }
 void CabScreen(std::uint8_t* o, void* a, void* b, int after) { Each(ML_CAB_SCREEN, [&](Sub& s) { CCab(s, ML_CAB_SCREEN, o, a, b, after); }); }
-void Camera(std::uintptr_t cam) { Each(ML_CAMERA, [&](Sub& s) { C1(s, ML_CAMERA, cam); }); }
+
+// One main-loop view. The game can leave it untouched in free camera. Use the old addresses only
+// for identity and only ever access the view passed to the current call.
+static struct {
+    std::uintptr_t view;
+    MLCameraView original, applied;
+} g_lastView;
+
+static void WritePose(std::uintptr_t view, const MLCameraView& v) {
+    memcpy((void*)view, v.position, sizeof v.position);
+    *(float*)(view + 0x20) = v.yaw;
+    *(float*)(view + 0x24) = v.pitch;
+    *(float*)(view + 0x2C) = v.roll;
+}
+
+static void RestorePose(std::uintptr_t site, std::uintptr_t camera, std::uintptr_t view) {
+    const auto previous = g_lastView.view;
+    g_lastView.view = 0;
+    const auto& v = g_lastView.applied;
+    if (view != previous || site != v.site || camera != v.controller) return;
+    __try {
+        // A later hook or the game may have taken over. Leave that pose alone.
+        if (!memcmp((void*)view, v.position, sizeof v.position) && *(float*)(view + 0x20) == v.yaw &&
+            *(float*)(view + 0x24) == v.pitch && *(float*)(view + 0x2C) == v.roll)
+            WritePose(view, g_lastView.original);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void Camera(std::uintptr_t site, std::uintptr_t camera, std::uintptr_t view) {
+    if (g_lastView.view) RestorePose(site, camera, view);
+    Each(ML_CAMERA, [&](Sub& s) { C1(s, ML_CAMERA, camera); });
+}
+
+static bool GoodPose(const MLCameraView& v) {
+    return fabs(v.position[0]) <= 1e5 && fabs(v.position[1]) <= 1e4 && fabs(v.position[2]) <= 1e5 &&
+           fabsf(v.yaw) <= 1000 && fabsf(v.pitch) <= 1000 && fabsf(v.roll) <= 1000;
+}
+
+// Only on LightBuild rows checked for this layout. The fifth argument has the float step in its low 32 bits.
+// The fourth double and the field of view between pitch and roll belong to the game.
+void CameraView(std::uintptr_t site, std::uintptr_t camera, std::uintptr_t view, std::uint64_t dt) {
+    if (!g_avail[ML_CAMERA_VIEW] || !g_nsubs[ML_CAMERA_VIEW].load() || !site || !camera || !view) return;
+    MLCameraView v = {};
+    v.size = sizeof v; v.site = site; v.controller = camera;
+    memcpy(&v.dt, &dt, sizeof(float));
+    __try {
+        v.first_person = *(std::uint8_t*)(camera + 0x310);
+        memcpy(v.position, (void*)view, sizeof v.position);
+        v.yaw = *(float*)(view + 0x20);
+        v.pitch = *(float*)(view + 0x24);
+        v.fov_deg = *(float*)(view + 0x28);
+        v.roll = *(float*)(view + 0x2C);
+        v.near_m = *(float*)(view + 0x30);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    if (!GoodPose(v) || v.first_person > 1 || !(v.fov_deg > 0 && v.fov_deg < 180) ||
+        !(v.near_m > 0 && v.near_m < 5) || !std::isfinite(v.dt) || v.dt < 0) return;
+    const MLCameraView original = v;
+    bool changed = false;
+    Each(ML_CAMERA_VIEW, [&](Sub& s) {
+        MLCameraView next = v;
+        if (CView(s, &next) != 1 || !GoodPose(next)) return;
+        memcpy(v.position, next.position, sizeof v.position);
+        v.yaw = next.yaw; v.pitch = next.pitch; v.roll = next.roll;
+        changed = true;
+    });
+    if (!changed) return;
+    __try {
+        WritePose(view, v);
+        g_lastView = {view, original, v};
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 
 int Cards(MLCard* out, int max) {
     static CardBuf copy[4];

@@ -100,6 +100,7 @@ The names in quotes are what `events = [...]` uses. Signatures are exactly as in
 | `"machine_panel"` | `ML_MACHINE_PANEL` | `void (uintptr_t captures)` | the machine panel, after its DIFF row: add rows | reserved in 4.0 (was 9b728dc85f75) |
 | `"cab_screen"` | `ML_CAB_SCREEN` | `void (uint8_t* screen, void* a, void* b, int after)` | around the game's draw of the in-cab screen: `after` = 0 before it, 1 after it | all |
 | `"camera"` | `ML_CAMERA` | `void (uintptr_t camera)` | before the game's camera update | all |
+| `"camera_view"` | `ML_CAMERA_VIEW` | `int (MLCameraView* view)` | read or adjust the pose after the game updates it | `8bc760ee0dcf`, `d92831bb5c11` |
 
 "All" means every [recognized game build](GAME_VERSIONS.md). On a build where an event is not there,
 `Subscribe` returns 0: check it and leave that feature off.
@@ -121,6 +122,41 @@ Details from the header:
 Pointers into the game (`site`, `object`, `trailer`, `item`, `camera`...) are the game's own objects. Their layouts
 are not part of this SDK and can change with a game update; read them inside `__try` / `__except` and check what you
 read.
+
+### Head tracking and labels
+
+Add `events = ["camera_view"]` to mod.toml. This shares the existing camera call. The old `camera` event
+runs first, then the game updates its view, then `camera_view` runs in subscription order. Each callback gets a
+copy of the latest accepted view. Return 1 to replace the eye and angles or 0 to leave them alone. The loader
+ignores edits to the other fields and skips invalid poses. Keep the handles inside the callback.
+`v->size` gives the number of bytes the loader supplied, including the size field.
+
+Apply offsets from neutral each frame. Before the next `camera` event the loader restores the game's pose
+if the same site, controller and view still have the exact pose the mods left. This prevents drift when the
+game leaves the free camera untouched. If another hook has moved the camera, that pose stays in place.
+
+```c
+#include "camera.h"
+static int Level(MLCameraView* v) {
+    if (!v->first_person) return 0;
+    v->roll = 0;                           // level the horizon in the cab
+    return 1;
+}
+// After MLBind(), check for a 0 return on an older loader or unsupported build.
+static int Start(const MLApi* ml) {
+    return ml && ml->Subscribe("level_cab", ML_CAMERA_VIEW, (void*)&Level);
+}
+```
+
+- `v->site` works with `Controlled` and `PlayerPos`. `v->controller` is the handle passed to `camera`.
+- For a tracker, call `MLCameraOffset(v, right, up, forward, yaw, pitch, roll)` with the current displacement
+  from neutral in metres and radians. Translation uses the current camera axes. Angle offsets add to the
+  game's angles. Positive yaw turns right, pitch looks up and roll turns the scene clockwise.
+- For labels, call `MLCameraProject(v, world, width, height, xy)` after your edits. Use the viewport size in
+  pixels and draw at `xy` only on success. A later subscriber can still change the view. This projects a
+  point for your own overlay and leaves the game's nameplates alone.
+- Use the existing `[[setting]]`, `KeyPressed` and `Setting` for a centre key and sensitivity. Keep tracker I/O
+  off the game thread. The SDK has no device dependency.
 
 ## The API table: MLApi
 
@@ -186,9 +222,9 @@ if (ml->version >= 2)
 - `*orig` is set before the call is switched: your function may run right away. Call `*orig` to run the game's code.
 - **Two mods on one call chain.** The second mod's `*orig` is the first mod's function, which calls the game's. The
   last one hooked is called first. Both pass the same `expected_target_rva` (the game's own function).
-- **The camera and cab screen calls are shared** (loader 4.1.8). When a mod uses the `camera` or `cab_screen` event,
-  the loader hooks those two calls itself. You can still hook them: your `*orig` runs the events and then the game's
-  function. So code before `*orig` runs before the event and the game's update, code after it runs after both.
+- **The camera and cab screen calls are shared** (loader 4.1.8). When a mod uses `camera`, `camera_view`
+  or `cab_screen`, the loader hooks both calls. You can still hook them. Your `*orig` runs the loader's events
+  around the game's function, including any post-update view edits.
 - **The loader's other changes are refused.** Any other call the loader changed itself (for an event or a machine
   feature) is not hooked and the log says so. Use the event for it, or ask for one.
 - `fn` must have the exact signature of the function the game calls (the Windows x64 calling convention). Your
@@ -293,7 +329,7 @@ static void OnFrame(uintptr_t site) {
 ## Threads, timing and faults
 
 - Callbacks run on the game's threads: `tick` on the main thread, `physics_step` on the physics thread, `frame`,
-  `draw_item`, `trailer_item`, `cab_screen` and `camera` where the game draws. Do not block, wait, or do file work
+  `draw_item`, `trailer_item`, `cab_screen`, `camera` and `camera_view` where the game draws. Do not block, wait, or do file work
   in a callback. If two callbacks share data across threads, protect it.
 - `draw_item` and `trailer_item` run many times per frame: keep them tiny.
 - The API's settings, keys, cards and notes may be called from any of these threads.

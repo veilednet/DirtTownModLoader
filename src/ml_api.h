@@ -50,7 +50,8 @@ std::uint64_t TrailerMask(std::uintptr_t trailer, std::uint32_t body, std::uint6
 void PhysicsStep(std::uintptr_t phys);
 void MachinePanel(std::uintptr_t captures);
 void CabScreen(std::uint8_t* screen, void* a, void* b, int after);
-void Camera(std::uintptr_t camera);
+void Camera(std::uintptr_t site, std::uintptr_t camera, std::uintptr_t view);
+void CameraView(std::uintptr_t site, std::uintptr_t camera, std::uintptr_t view, std::uint64_t dt);
 
 // the paper HUD (kit_spawner.cpp): the cards handed in lately (copies, valid until the next call), a new passing
 // note (nullptr when none since the last call)

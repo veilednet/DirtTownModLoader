@@ -19,6 +19,8 @@ cam = re.search(rf'"[0-9a-f]+", \d+,\s*{h}, {h}, {h}, {h},', row).groups()
 env = {'HOOK_SITE': cam[2], 'HOOK_FN': cam[3], 'HOOK_REFUSED': hud[0], 'HOOK_REFUSED_FN': hud[1]}
 with tempfile.TemporaryDirectory(dir=build, prefix='hook-') as tmp:
     root = Path(tmp)
+    if (args.exe.parent/'steam_api64.dll').is_file():
+        game = args.exe.parent
     shutil.copyfile(game/'steam_api64.dll', root/'steam_api64.dll')
     shutil.copyfile(args.exe, root/'dirttown.exe')
     shutil.copyfile(args.dll, root/'version.dll')
@@ -27,7 +29,7 @@ with tempfile.TemporaryDirectory(dir=build, prefix='hook-') as tmp:
     (root/'mod_configs').mkdir()
     mod = root/'mods/shared_hook'
     mod.mkdir(parents=True)
-    (mod/'mod.toml').write_text('events = ["camera"]\n')
+    (mod/'mod.toml').write_text('events = ["camera", "camera_view"]\n')
     shutil.copyfile(build/'shared_hook.dll', mod/'shared_hook.dll')
     result = subprocess.run([root/'dirttown.exe', '--version'], cwd=root, capture_output=True, timeout=25,
                             env={**os.environ, **env, 'APPDATA': str(root/'profile'), 'LOCALAPPDATA': str(root/'local')})
@@ -35,4 +37,8 @@ with tempfile.TemporaryDirectory(dir=build, prefix='hook-') as tmp:
     lines = [s for s in log.splitlines() if s.startswith('shared_hook:')]
     print(args.id, result.returncode, lines[-1] if lines else log[-600:])
     assert "event 1, wrong target 0, hooks 1 1, loader's HUD call 0" in log, log
+    checked = args.id in ('8bc760ee0dcf', 'd92831bb5c11')
+    assert ('view 1 order baevoAB' if checked else 'view 0 order baeAB') in log, log
+    if checked:
+        assert 'free camera passed' in log, lines
     assert 'order baeAB, event saw 4, returned 704' in log and 'CRASH:' not in log, log
