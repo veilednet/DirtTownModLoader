@@ -6,7 +6,7 @@ Close Dirt Town, back up the existing DLL and replace `version.dll`. Leave your 
 
 ## On staging2
 
-Use Cab Screen 2.4 and Diesel Smoke 2.1.5 or later. Older versions turn themselves off on a game build they do not know, including staging2 `3c3449b46d64`. Remove or disable earlier copies of a plugin before putting a new ZIP in `mods/`. Loader 4 retains the SDK v5 interface. Plugins that use game-specific data still need their own build support.
+Use Cab Screen 2.4 and Diesel Smoke 2.1.5 or later. Older versions turn themselves off on a game build they do not know, including staging2 `3c3449b46d64`. Remove or disable earlier copies of a plugin before putting a new ZIP in `mods/`. SDK v6 adds `VehicleForward` and keeps the v5 interface. Plugins that use game-specific data still need their own build support.
 
 The game handles Reload, Workshop, host-provided machines and [native dependencies](OFFICIAL_MODS.md#native-dependencies). Keep each machine in one place to avoid duplicate IDs.
 
@@ -24,7 +24,7 @@ Back up profiles, settings and the previous DLL with the game closed. Follow [in
 | A pinned mod from a different build | Wait for a compatible version. Players no longer enter a group trial |
 | `strict game versions`, `no machine limit`, `tailgate lock` | Old entries are ignored. You may remove them |
 | An older spare DLL in a mod | v4 never uses it to update itself. Update the main DLL manually |
-| A native plugin | API v5 is retained. The loader skips native code on unknown builds. Confirm subscriptions and optional APIs |
+| A native plugin | API v6 retains the v5 interface. Check `ml->version >= 6` before using `VehicleForward`. The loader skips native code on unknown builds. Confirm subscriptions and optional APIs |
 | An old spawn menu subfolder | Install each package directly under `mods/` |
 | Old `catalog`, `byte_patch` or `excavator_bucket` rows | These remain unsupported. Use the game's machine format |
 

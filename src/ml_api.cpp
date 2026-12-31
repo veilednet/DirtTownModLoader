@@ -213,6 +213,12 @@ std::uintptr_t WalkerImpl(std::uintptr_t s) { return MachineAt(s, (std::int64_t)
 std::uintptr_t ApiWalker(std::uintptr_t s) {
     __try { return WalkerImpl(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+int ApiVehicleForward(std::uintptr_t site, float xyz[3]) {
+    if (!site || !xyz || !g_site.known || !g_site.light) return 0;
+    const auto machine = ApiControlled(site), walker = ApiWalker(site);
+    if (!machine || !walker || machine == walker) return 0;
+    return kit::bring::MachineForward(machine, xyz) ? 1 : 0;
+}
 bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's position (vtable slot PosSlot(): 22, 23 on 5c25, 24 on 4b79, 28 on 3c34)
     alignas(32) double c[4] = {};
     __try { (*(void* (***)(double*, std::uintptr_t))m)[g_posSlot](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -421,6 +427,7 @@ void Init(std::uint8_t* game, LogFn log) {
     g_api.luau = nullptr; g_api.LuauFunction = &luau::LuauFunction;
     g_api.Session = &luau::Session;
     g_api.Simulator = &net::SimulatorOfMachine;
+    g_api.VehicleForward = &ApiVehicleForward;
 }
 
 void StartServices() {

@@ -19,8 +19,12 @@ int main() {
     auto api = (MLGetApiFn)GetProcAddress(module, "ModLoaderApi");
     if (!api || api(ML_API_VERSION + 1)) return 5;
     if (GetFileAttributesW(L"check-sdk") != INVALID_FILE_ATTRIBUTES) {
+        for (int i = 1; i <= 5; ++i) if (!api(i) || !api(i)->Controlled) return 7;
         auto v = MLBind();
         if (!v || v->version != ML_API_VERSION || v->engine || v->luau || !v->Log || !v->Subscribe) return 6;
+        float xyz[] = {1, 2, 3};
+        if (!v->VehicleForward || v->VehicleForward(0, xyz) || v->VehicleForward(1, xyz) ||
+            xyz[0] != 1 || xyz[1] != 2 || xyz[2] != 3) return 8;
     }
     Sleep(130);
     return 0;

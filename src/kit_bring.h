@@ -26,6 +26,7 @@ int Deliver(std::uintptr_t site, const char* row, bool station, char* out, std::
 bool Limit(std::uintptr_t site, int* count, int* max, double* fee);   // vehicles on the site, the most, the next one's price
 // where you are: the driven machine's position (driven = that machine) or the figure's on foot (driven = 0)
 bool Where(std::uintptr_t site, double& x, double& z, std::uintptr_t& driven);
+bool MachineForward(std::uintptr_t machine, float xyz[3]); // main body's forward axis, world coordinates
 bool FigureCentre(std::uintptr_t figure, double xyz[3]);   // a person on foot: the game's own routine for its centre
 // how many machines the site has (UINT64_MAX when this cannot tell): the spawner counts before and after an order
 std::uint64_t Machines(std::uintptr_t site);

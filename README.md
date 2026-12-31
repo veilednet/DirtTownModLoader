@@ -22,7 +22,7 @@ Read [installation and rollback](INSTALL.txt) before upgrading. The first launch
 
 ## Authors
 
-Unpack the **SDK ZIP** in a work folder. [Choose a format](docs/README.md), try an example, then ship only your own mod. Leave the DLL and player settings out of your release. SDK API v5 is unchanged.
+Unpack the **SDK ZIP** in a work folder. [Choose a format](docs/README.md), try an example, then ship only your own mod. Leave the DLL and player settings out of your release. The SDK keeps API v5 and adds [vehicle direction](docs/CODE_MODS.md#the-api-table-mlapi) in v6.
 
 ## Building the loader from source
 

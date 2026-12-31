@@ -179,7 +179,7 @@ def suite(root):
     log = run()
     assert "developer: testing other" in log and "Unsupported build" in log
     assert "spawner on, extended Luau on" in log and "API found and checked" not in log
-    print("PASS developer opt-in, SDK v5, unsupported build fallback")
+    print("PASS developer opt-in, SDK v6, unsupported build fallback")
     if "--local-packages" in sys.argv:
         put(ini,"spawner = false\n")
         (root/"check-sdk").unlink()

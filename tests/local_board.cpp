@@ -38,13 +38,38 @@ void PositionWithoutSpawner(){
     std::vector<uint8_t> image;
     for (auto build : kLightBuilds) {
         B=&kD688; // no InitLight
-        image.resize(build->centre+strlen(build->hCentre)/2);
-        for (size_t i=0; i<strlen(build->hCentre)/2; ++i) {
-            unsigned byte;
-            assert(sscanf_s(build->hCentre+2*i,"%2x",&byte)==1);
-            image[build->centre+i]=uint8_t(byte);
-        }
+        auto routine = [&](uint32_t rva, const char* bytes) {
+            image.resize(std::max(image.size(),rva+strlen(bytes)/2));
+            for (size_t i=0; i<strlen(bytes)/2; ++i) {
+                unsigned byte;
+                assert(sscanf_s(bytes+2*i,"%2x",&byte)==1);
+                image[rva+i]=uint8_t(byte);
+            }
+        };
+        routine(build->centre,build->hCentre);
+        uint32_t call = build == &k8bc7 ? 0xD198FB : build == &kD928 ? 0xC393DB : 0;
+        if (call) routine(call,build==&k8bc7?"4883e3e04889fa4889c5488b074889d9ff90f8000000":
+                                              "4883e3e04889fa4889c5488b074889d9ff9000010000");
         assert(kit::bring::InitPosition(image.data(),build->id));
+        assert(poseSlot==(call?ml::PosSlot()+1:0));
+        if (call) {
+            PoseFn table[33]={};
+            auto ptr=table;
+            auto machine=uintptr_t(&ptr);
+            float f[3]={1,2,3};
+            assert(!kit::bring::MachineForward(machine,f));
+            table[poseSlot]=[](VehiclePose* p,uintptr_t){p->axes[2][0]=NAN;return p;};
+            assert(!kit::bring::MachineForward(machine,f));
+            assert(f[0]==1 && f[1]==2 && f[2]==3);
+            table[poseSlot]=[](VehiclePose* p,uintptr_t){
+                p->axes[2][0]=-.8f;p->axes[2][1]=.6f;return p;
+            };
+            assert(kit::bring::MachineForward(machine,f));
+            assert(f[0]==-.8f && f[1]==.6f && f[2]==0);
+            image[call+18]^=1;
+            assert(kit::bring::InitPosition(image.data(),build->id));
+            assert(!poseSlot && !kit::bring::MachineForward(machine,f));
+        }
         // Stand in for the game routine. Its result must only be used on older builds.
         Centre=[](double* p,uintptr_t){p[0]=-1;p[1]=-2;p[2]=-3;return p;};
         double xyz[3]{};
@@ -54,7 +79,7 @@ void PositionWithoutSpawner(){
     }
     g_ib=nullptr;
     Centre=nullptr;
-    puts("PASS on-foot SDK position without the spawner");
+    puts("PASS on-foot SDK position and vehicle forward without the spawner");
 }
 // world.move on a site where a machine was removed: its slot stays in the list, empty.
 void MoveAfterRemove(){

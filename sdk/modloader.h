@@ -33,11 +33,12 @@
 extern "C" {
 #endif
 
-#define ML_API_VERSION 5                                 // MLApi below; a newer loader keeps every older version
+#define ML_API_VERSION 6                                 // MLApi below; a newer loader keeps every older version
                                                          // 1: loader 2.0.0-2.0.2   2: 2.0.3, adds HookCall
                                                          // 3: 2.0.4, adds game_id, game_version, steam_branch, engine
                                                          // 4: 2.3.0, adds luau, LuauFunction
                                                          // 5: 2.3.1, adds Session
+                                                         // 6: adds VehicleForward
 
 // ---- events (mod.toml events = [...] uses the names in quotes)
 typedef enum MLEvent {
@@ -159,6 +160,12 @@ typedef struct MLApi {
     // so only that game moves it, puts it down or writes its joints. Keep a machine's own state in its joints: they
     // reach every player with the machine and come back on a join or a hand-over, where script variables reset.
     int (*Simulator)(uintptr_t site, uintptr_t machine);
+
+    // ---- version 6. Check version >= 6 before reading this member.
+    // Unit vector along the local driver's vehicle (+Z in the vehicle, Y up in the world).
+    // On excavators this follows the rotating house (cab). The tracks can face a different direction.
+    // Returns 0 on foot or when unavailable, leaving xyz alone. Call on the main thread with the current site.
+    int (*VehicleForward)(uintptr_t site, float xyz[3]);
 } MLApi;
 
 // ---- the game's Luau C API (Luau's lua.h / lualib.h, same meaning, L is a lua_State*). Raise errors with

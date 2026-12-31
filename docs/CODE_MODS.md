@@ -1,6 +1,6 @@
 # Native plugin SDK
 
-Start with the [Hello example](../examples/code_mod/README.md) if you need a Windows x64 plugin. Use the smallest event list your mod needs. The loader API remains v5. Check every subscription result and handle a missing Luau API when the player leaves extensions disabled. Native plugins run only on [recognized builds](GAME_VERSIONS.md).
+Start with the [Hello example](../examples/code_mod/README.md) if you need a Windows x64 plugin. Use the smallest event list your mod needs. API v6 adds `VehicleForward` and keeps the v5 interface. Check every subscription result and handle a missing Luau API when the player leaves extensions disabled. Native plugins run only on [recognized builds](GAME_VERSIONS.md).
 
 The headers are in [`sdk/`](../sdk):
 
@@ -78,7 +78,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID reserved) {
 
 `MLBind()` (inline in `modloader.h`) finds the `version.dll` in the game's folder by its full path (Windows' own
 `version.dll` is loaded in the process too), and calls its export `ModLoaderApi(ML_API_VERSION)`. It returns the
-loader's `MLApi` table, or null when the game runs without loader 2.0. `ML_API_VERSION` is 5. A newer loader keeps every older version of the table, so a mod built against version
+loader's `MLApi` table, or null when the game runs without loader 2.0. `ML_API_VERSION` is 6. A newer loader keeps every older version of the table, so a mod built against version
 1 keeps working. A mod built against a newer version on an older loader gets the version 1 table: check
 `ml->version >= 2` before you use `HookCall` and `ml->version >= 3` before `game_id`, `game_version`,
 `steam_branch` and `engine`; those members are not there in older tables.
@@ -129,7 +129,7 @@ text (like `snprintf`) and always end `out` with a 0.
 
 | member | what it does |
 |---|---|
-| `int version` | `ML_API_VERSION` of this table (5 in this SDK) |
+| `int version` | `ML_API_VERSION` of this table (6 in this SDK) |
 | `const char* loader_version` | this loader's version, `"4.0.1"` |
 | `uint8_t* game` | `dirttown.exe`'s base address in memory |
 | `void Log(const char* mod, const char* fmt, ...)` | a line in `mods\modloader.log`: `<mod>: <text>` (printf format, up to 1023 characters) |
@@ -146,15 +146,36 @@ text (like `snprintf`) and always end `out` with a 0.
 | `float NoticeBottom(void)` | where notes at the top of the screen may start (y in pixels; -1: the loader's slip is still to come; 0: the top is free) |
 | `uintptr_t Controlled(uintptr_t site)` | the machine you drive, or your figure on foot; 0 when none |
 | `int PlayerPos(uintptr_t site, double xyz[3])` | where you are (seated: the machine's position); 1 = known |
-
-`Controlled` and `PlayerPos` return 0 on a build the loader does not know. On staging a machine bought at the
-forward station is named `delivered_<name>`: allow for that prefix when you match machines by name.
 | `int MachineName(uintptr_t machine, char* out, int n)` | a machine's name, for example `"lowboy_2"`; 0 when it cannot be read |
 | `int HookCall(const char* mod, uint32_t site_rva, uint32_t expected_target_rva, void* fn, void** orig)` | version 2: send one call of the game to `fn`; 1 = hooked. See below |
 | `const char* game_id` | version 3: the game's build id, `"5c25db8fe242"` (`""` not found). Pick your own addresses by it. See [GAME_VERSIONS.md](GAME_VERSIONS.md) |
 | `const char* game_version` | version 3: the game's version, `"0.2.0"` |
 | `const char* steam_branch` | version 3: the Steam branch picked for the game, `"public"` or `"staging"` (`""` not from Steam). For messages only: go by `game_id` |
 | `int engine` | version 3: 1 when engine integration is available. Check individual subscription results |
+| `int VehicleForward(uintptr_t site, float xyz[3])` | version 6, unit vector along the vehicle you drive in world coordinates (Y up) |
+
+`Controlled` and `PlayerPos` return 0 on a build the loader does not know. On staging a machine bought at the
+forward station is named `delivered_<name>`. Allow for that prefix when you match machines by name.
+
+Use `VehicleForward` on the main thread with the current site. It works with F10 off. A 0 return leaves the
+output alone, including on foot and on builds without the checked pose call. This version supports public
+`8bc760ee0dcf` and staging5 `d92831bb5c11`.
+
+On excavators, the forward axis follows the rotating house that carries the cab. If you swing the cab
+sideways, a camera using this vector will centre on the cab even while the tracks still face straight ahead.
+
+A camera mod can take a new centre heading on a key press. With yaw zero facing -Z and positive towards +X, use
+
+```c
+#include <math.h>
+static int CentreYaw(const MLApi* ml, uintptr_t site, float* yaw) {
+    float f[3];
+    if (!ml || ml->version < 6 || !ml->VehicleForward(site, f)) return 0;
+    if (f[0]*f[0] + f[2]*f[2] < 1e-6f) return 0;   // pointing straight up or down
+    *yaw = atan2f(f[0], -f[2]);
+    return 1;
+}
+```
 
 `version.dll` also exports two plain functions for mods that do not use the SDK: `float ModLoaderNoticeBottom(void)`
 and `const char* ModLoaderVersion(void)`.

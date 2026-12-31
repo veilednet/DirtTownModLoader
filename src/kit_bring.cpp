@@ -347,6 +347,10 @@ const Several* SevOf(const Build* b) { for (auto& s : kSeveral) if (s.b == b) re
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
+// The machine's world pose. Stock and modded vehicles can store it in different places.
+struct alignas(32) VehiclePose { float axes[4][4]; double position[4]; };
+using PoseFn = VehiclePose* (*)(VehiclePose*, uintptr_t);
+int poseSlot = 0;
 bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva are hex (no rva or no hex: false)
     if (!rva || !hex || !g_ib) return false;
     for (size_t i = 0; hex[2 * i] && hex[2 * i + 1]; i++) {
@@ -1603,11 +1607,15 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
 }
 }  // namespace kbr
 
-// PlayerPos is part of the SDK even when the player leaves F10 off.
+// PlayerPos and VehicleForward are available even when the player leaves F10 off.
 bool kit::bring::InitPosition(std::uint8_t* ib, const char* id) {
     kbr::g_ib = ib;
+    kbr::poseSlot = 0;
     for (auto* b : kbr::kLightBuilds) {
         if (strcmp(id, b->id)) continue;
+        // The game's call with a 32-byte aligned result in rcx and the machine in rdx.
+        if (b == &kbr::k8bc7 && kbr::Is(0xD198FB, "4883e3e04889fa4889c5488b074889d9ff90f8000000")) kbr::poseSlot = 31;
+        if (b == &kbr::kD928 && kbr::Is(0xC393DB, "4883e3e04889fa4889c5488b074889d9ff9000010000")) kbr::poseSlot = 32;
         if (!kbr::Is(b->centre, b->hCentre)) return false;
         // FigurePos needs the build even if the spawner never calls InitLight.
         kbr::B = b;
@@ -1656,6 +1664,19 @@ std::uint32_t kit::bring::Catalog(const std::uint8_t** rows, std::uint32_t* stoc
         *rows = span.p; *stock = kbr::g_catStock;
         return (std::uint32_t)span.n;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+bool kit::bring::MachineForward(std::uintptr_t machine, float xyz[3]) {
+    if (!machine || !xyz || !kbr::poseSlot) return false;
+    kbr::VehiclePose pose = {};
+    __try {
+        const auto fn = (*(kbr::PoseFn**)machine)[kbr::poseSlot];
+        if (!fn || fn(&pose, machine) != &pose) return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    const float* f = pose.axes[2];                         // local +Z in world coordinates
+    const float len = std::sqrt(f[0]*f[0] + f[1]*f[1] + f[2]*f[2]);
+    if (!(len > 0.99f && len < 1.01f)) return false;
+    for (int i = 0; i < 3; ++i) xyz[i] = f[i] / len;
+    return true;
 }
 bool kit::bring::FigureCentre(std::uintptr_t figure, double xyz[3]) {
     if (!figure) return false;
