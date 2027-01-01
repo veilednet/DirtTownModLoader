@@ -616,9 +616,32 @@ void Sheet(std::uintptr_t site) {
                 float right = p.x + full - bw;
                 {
                     Font f(fLabel, kLabel);
-                    ImVec2 ts = ImGui::CalcTextSize(r.display);
-                    cl->AddText(ImVec2(p.x, p.y + (rh - ts.y) * 0.5f), kInk, r.display);
-                    float x = p.x + ts.x + 10 * k;
+                    float reserve = 12 * k; // Gap before action button
+                    if (!r.mod.empty()) { // Reserve actual mod tag width when present
+                        char up[48]; Upper(r.mod.c_str(), up, sizeof up); // Match tag casing
+                        Font g(fBold, kCaps * 0.80f); // Measure at normal tag size
+                        reserve = std::min(96 * k, ImGui::CalcTextSize(up).x + 40 * k); // Pill + padding + gaps
+                    }
+                    const float maxW = right - p.x - reserve; // Leave room for button/mod tag
+                    std::string disp = r.display ? r.display : ""; // Copy name for optional trimming
+                    ImVec2 ts = ImGui::CalcTextSize(disp.c_str()); // Measure full name width
+                    bool cut = false; // Track whether this row name was trimmed
+                    if (ts.x > maxW && maxW > 20 * k) { // Trim only when overflowing
+                        while (disp.size() > 3 && ImGui::CalcTextSize((disp + "..").c_str()).x > maxW) { // Shrink to fit
+                            while (!disp.empty() && (static_cast<unsigned char>(disp.back()) & 0xC0) == 0x80) disp.pop_back(); // Drop UTF-8 continuation bytes
+                            if (!disp.empty()) disp.pop_back(); // Drop lead or ASCII byte
+                        }
+                        while (disp.size() > 3 && disp.back() == ' ') disp.pop_back(); // Drop trailing spaces before ellipsis
+                        disp += ".."; // Match mod-tag ellipsis style
+                        ts = ImGui::CalcTextSize(disp.c_str()); // Re-measure trimmed width
+                        cut = true; // Enable full-name tooltip on hover
+                    }
+                    cl->AddText(ImVec2(p.x, p.y + (rh - ts.y) * 0.5f), kInk, disp.c_str()); // Draw clamped name
+                    if (cut && ImGui::IsMouseHoveringRect(ImVec2(p.x, p.y), ImVec2(p.x + ts.x, p.y + rh))) { // Hover check clipped to child window
+                        Font tip(fLabel, kSmall); // Match repo tooltip font
+                        ImGui::SetTooltip("%s", r.display); // Show full untrimmed name
+                    }
+                    float x = p.x + ts.x + 10 * k; // Start dots/tag after trimmed name
                     if (!r.mod.empty()) {                       // the mod's name in a small inked tag
                         // a long row name leaves less room: try a smaller tag, then cut the mod's name short ("..")
                         char up[48]; Upper(r.mod.c_str(), up, sizeof up);
